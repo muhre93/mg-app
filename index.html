@@ -89,12 +89,16 @@ nav.dock button.active{color:var(--accent-2)}
 .toast.ok i{color:var(--ok)} .toast.bad i{color:var(--bad)} .toast.busy i{color:var(--accent-2);animation:spin 1s linear infinite}
 .sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:none;align-items:flex-end;justify-content:center}
 .sheet-bg.open{display:flex}
-.sheet{background:#111113;border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:90dvh;overflow:auto;padding:18px 16px calc(20px + var(--safe-b))}
+.sheet{background:#111113;border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:18px 16px calc(20px + var(--safe-b))}
 .sheet h2{font-size:18px;font-weight:500;margin:0 0 4px}
 .field{display:flex;flex-direction:column;gap:6px;margin-top:14px}
 .field label{font-size:13px;color:var(--muted)}
-.field input,.field select{min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:0 12px;font:inherit;font-size:16px}
+.grid2>*,.row>*{min-width:0}
+body.locked{overflow:hidden;touch-action:none}
+.field input,.field select{width:100%;min-width:0;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:0 12px;font:inherit;font-size:16px}
 .field .hint{font-size:12px;color:var(--dim)}
+.field .hint.ok{color:var(--ok)} .field .hint.bad{color:var(--bad)}
+.setupbox{background:#0E1A2E;border:1px solid #1E3A66;border-radius:var(--r);padding:12px;margin-top:12px}
 .row{display:flex;gap:10px;align-items:center}
 .bars{display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px}
 .bars .b{flex:1;background:#2A2A30;border-radius:3px 3px 0 0;position:relative;min-height:3px}
@@ -272,6 +276,12 @@ nav.dock button.active{color:var(--accent-2)}
   <div class="row" style="justify-content:space-between"><h2>Indstillinger</h2><button class="iconbtn" id="sheetClose" aria-label="Luk"><i class="ti ti-x"></i></button></div>
   <div class="sub">Gemmes kun på denne telefon.</div>
 
+  <div class="setupbox" id="setupBox">
+    <div class="field" style="margin-top:0"><label for="sSetup">Har du fået et opsætningslink? Indsæt det her</label>
+      <div class="row"><input id="sSetup" placeholder="https://muhre93.github.io/mg-app/#setup=…" autocomplete="off" style="flex:1"><button class="btn sm" id="useSetup" style="width:auto;padding:0 14px">Brug</button></div>
+      <div class="hint" id="setupHint">Så udfyldes Worker-adresse og nøgle automatisk.</div></div>
+  </div>
+
   <div class="section-t">Forbindelse til bilen</div>
   <div class="field"><label for="sUrl">Worker-adresse</label><input id="sUrl" inputmode="url" placeholder="https://mg-test.muhre93.workers.dev"></div>
   <div class="field"><label for="sKey">Adgangsnøgle (ACCESS_KEY)</label><input id="sKey" type="password" autocomplete="off"></div>
@@ -279,8 +289,8 @@ nav.dock button.active{color:var(--accent-2)}
   <div class="section-t">Elpris</div>
   <div class="field"><label for="sArea">Prisområde</label><select id="sArea"><option value="DK1">DK1 · Vestdanmark</option><option value="DK2">DK2 · Østdanmark</option></select></div>
   <div class="field"><label for="sGln">Netselskab (GLN-nummer)</label>
-    <div class="row"><input id="sGln" inputmode="numeric" placeholder="13 cifre" style="flex:1"><button class="btn sm" id="findNet" style="width:auto;padding:0 14px"><i class="ti ti-search"></i> Find</button></div>
-    <div class="hint" id="netHint">Bruges til at lægge nettariffen oveni. "Find" slår netselskabet op ud fra bilens position.</div></div>
+    <div class="row"><input id="sGln" inputmode="numeric" placeholder="5790000610877" style="flex:1"><button class="btn sm" id="findNet" style="width:auto;padding:0 14px"><i class="ti ti-search"></i> Find</button></div>
+    <div class="hint" id="netHint">Netselskabet ejer elnettet og måleren hos jer og tager betaling for transporten (nettarif). Det afhænger af adressen, ikke af elselskabet. "Find" slår det op ud fra bilens position.</div></div>
   <div class="field"><label for="sSupplier">Elselskab</label><input id="sSupplier" placeholder="Elforbundet"></div>
   <div class="grid2">
     <div class="field"><label for="sOre">Tillæg (øre/kWh ekskl. moms)</label><input id="sOre" inputmode="decimal" placeholder="0"></div>
@@ -297,6 +307,8 @@ nav.dock button.active{color:var(--accent-2)}
 
   <div style="margin-top:20px" class="stack">
     <button class="btn primary" id="saveSettings"><i class="ti ti-device-floppy"></i> Gem</button>
+    <button class="btn" id="shareSetup"><i class="ti ti-share"></i> Del opsætning med en anden telefon</button>
+    <div class="hint" style="font-size:12px;color:var(--dim)">Linket indeholder adgangsnøglen. Send det kun direkte til den, der skal bruge appen. Skift ACCESS_KEY i Cloudflare, hvis det kommer ud.</div>
   </div>
 </div></div>
 
@@ -623,9 +635,11 @@ const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSu
 function openSettings() {
   Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
   if (cfg.netName) $('#netHint').textContent = 'Netselskab: ' + cfg.netName;
+  $('#setupBox').style.display = cfg.url && cfg.key ? 'none' : '';
   $('#sheet').classList.add('open');
+  document.body.classList.add('locked');
 }
-function closeSettings() { $('#sheet').classList.remove('open'); }
+function closeSettings() { $('#sheet').classList.remove('open'); document.body.classList.remove('locked'); }
 $('#settingsBtn').addEventListener('click', openSettings);
 $('#sheetClose').addEventListener('click', closeSettings);
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSettings(); });
@@ -639,27 +653,100 @@ $('#saveSettings').addEventListener('click', () => {
   loadPrices(true);
   render();
 });
+// ---------- opsætningslink ----------
+const b64u = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
+  dec: (t) => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))) };
+function readSetup(text) {
+  const m = /setup=([A-Za-z0-9_-]+)/.exec(text || '');
+  if (!m) return null;
+  try { const o = b64u.dec(m[1]); return o.u && o.k ? o : null; } catch { return null; }
+}
+function applySetup(o) {
+  cfg.url = o.u; cfg.key = o.k;
+  if (o.g) cfg.gln = o.g;
+  if (o.a) cfg.area = o.a;
+  save(LS.cfg, cfg);
+}
+$('#useSetup').addEventListener('click', () => {
+  const o = readSetup($('#sSetup').value);
+  const h = $('#setupHint');
+  if (!o) { h.className = 'hint bad'; h.textContent = 'Det ligner ikke et opsætningslink. Kopiér hele linket fra beskeden.'; return; }
+  applySetup(o);
+  Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
+  h.className = 'hint ok'; h.textContent = 'Opsat. Henter bilens status…';
+  loadStatus(false); loadPrices(true);
+  setTimeout(closeSettings, 900);
+});
+$('#shareSetup').addEventListener('click', async () => {
+  const url = $('#sUrl').value.trim() || cfg.url, key = $('#sKey').value.trim() || cfg.key;
+  if (!url || !key) { toast('Udfyld Worker-adresse og nøgle først', 'bad', 3000); return; }
+  const link = location.origin + location.pathname + '#setup=' + b64u.enc({ u: url, k: key, g: cfg.gln || undefined, a: cfg.area });
+  const text = 'Åbn linket for at sætte MG-appen op på din telefon:';
+  try {
+    if (navigator.share) { await navigator.share({ title: 'MG-app', text, url: link }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(link); toast('Linket er kopieret – send det på SMS', 'ok', 3500); }
+  catch { prompt('Kopiér linket:', link); }
+});
+
+// ---------- netselskab ----------
+async function checkGln(gln) {
+  const h = $('#netHint');
+  if (!gln) return;
+  if (!/^\d{13}$/.test(gln)) {
+    h.className = 'hint bad';
+    h.textContent = gln.length === 18 ? 'Det er dit målepunkt-ID (18 cifre). Netselskabets GLN-nummer har 13 cifre og starter med 57.' : 'Et GLN-nummer har 13 cifre og starter med 57.';
+    return false;
+  }
+  h.className = 'hint'; h.textContent = 'Tjekker nummeret…';
+  try {
+    const r = await fetch(`https://elpriser.org/api/prices?area=${$('#sArea').value}&mode=net_inkl_alt&gln=${gln}`);
+    if (!r.ok) throw new Error(r.status);
+    const j = await r.json();
+    h.className = 'hint ok';
+    h.textContent = `${cfg.netName ? cfg.netName + ' · ' : ''}nettarif fundet. Pris nu inkl. alt: ${kr(j.current_price)} kr/kWh. Husk at trykke Gem.`;
+    return true;
+  } catch {
+    h.className = 'hint bad';
+    h.textContent = 'elpriser.org kender ikke det nummer. Tjek GLN-nummeret på din elregning, eller tryk "Find".';
+    return false;
+  }
+}
+$('#sGln').addEventListener('change', e => checkGln(e.target.value.trim()));
+const KNOWN_NET = { 'NORD ENERGI NET A/S': '5790000610877' };
+const titleCase = (n) => n.toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase()).replace(/\bA\/s\b/i, 'A/S');
 $('#findNet').addEventListener('click', async () => {
   const hint = $('#netHint');
+  hint.className = 'hint';
   if (!status?.location) { hint.textContent = 'Kender ikke bilens position endnu. Skriv GLN-nummeret fra din elregning.'; return; }
   hint.textContent = 'Slår netselskab op…';
   try {
     const { lat, lon } = status.location;
     const r = await fetch(`https://elpriser.org/api/supplierlookup?lat=${lat}&lng=${lon}`);
     const j = await r.json();
-    if (!j.name) throw new Error();
+    if (!j.name) throw new Error('intet navn');
     cfg.netName = j.name;
-    hint.textContent = 'Netselskab: ' + j.name + '. Finder GLN…';
-    const f = encodeURIComponent(JSON.stringify({ ChargeOwner: [j.name] }));
-    const r2 = await fetch(`https://api.energidataservice.dk/dataset/DatahubPricelist?filter=${f}&limit=1&sort=ValidFrom%20desc`);
-    const j2 = await r2.json();
-    const gln = j2.records?.[0]?.GLN_Number;
-    if (gln) { $('#sGln').value = gln; hint.textContent = `Netselskab: ${j.name} · GLN ${gln}. Tjek gerne mod din elregning.`; }
-    else hint.textContent = `Netselskab: ${j.name}. GLN blev ikke fundet automatisk – se din elregning.`;
-  } catch { hint.textContent = 'Opslaget fejlede. Skriv GLN-nummeret fra din elregning.'; }
+    let gln = KNOWN_NET[j.name.toUpperCase()];
+    if (!gln) {
+      for (const name of [...new Set([j.name, titleCase(j.name), j.name.toUpperCase()])]) {
+        const f = encodeURIComponent(JSON.stringify({ ChargeOwner: [name] }));
+        const r2 = await fetch(`https://api.energidataservice.dk/dataset/DatahubPricelist?filter=${f}&limit=1&columns=GLN_Number`);
+        gln = (await r2.json()).records?.[0]?.GLN_Number;
+        if (gln) break;
+      }
+    }
+    if (gln) { $('#sGln').value = gln; await checkGln(gln); }
+    else { hint.className = 'hint bad'; hint.textContent = `Netselskab: ${j.name}. GLN-nummeret blev ikke fundet automatisk – se din elregning.`; }
+  } catch { hint.className = 'hint bad'; hint.textContent = 'Opslaget fejlede. Skriv GLN-nummeret fra din elregning.'; }
 });
 
 // ---------- start ----------
+const incoming = readSetup(location.hash);
+if (incoming) {
+  applySetup(incoming);
+  history.replaceState(null, '', location.pathname + '#bil');
+  setTimeout(() => toast('Appen er sat op på denne telefon', 'ok', 3500), 300);
+}
 setTemp(cfg.temp);
 render();
 reminder();
