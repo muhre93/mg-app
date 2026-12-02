@@ -1,0 +1,22 @@
+{
+  "name": "MG S6",
+  "short_name": "MG",
+  "description": "Status, fjernstyring og smart opladning til MG S6 EV",
+  "lang": "da",
+  "start_url": "./#bil",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#09090B",
+  "theme_color": "#09090B",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Forvarm bilen", "short_name": "Forvarm", "url": "./?action=climate#klima", "icons": [{ "src": "icons/sc-climate.png", "sizes": "96x96" }] },
+    { "name": "Lås bilen", "short_name": "Lås", "url": "./?action=lock#bil", "icons": [{ "src": "icons/sc-lock.png", "sizes": "96x96" }] },
+    { "name": "Elpriser", "short_name": "Pris", "url": "./#pris", "icons": [{ "src": "icons/sc-price.png", "sizes": "96x96" }] }
+  ]
+}
