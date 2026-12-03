@@ -238,7 +238,8 @@ function summarize(src) {
   const m = src?.chrgMgmtData || {};
   const pos = src?.gpsPosition?.wayPoint?.position;
   const trusted = validMileageRaw(b.mileage);
-  const t = (v) => (trusted ? bin(v) : null);
+  // MG udelader felter med værdien 0 (lukket). Når statussen er gyldig, betyder et manglende felt derfor lukket.
+  const t = (v) => (trusted ? (v === undefined || v === null ? false : v !== 0) : null);
   const windows = { driver: t(b.driverWindow), passenger: t(b.passengerWindow), rearLeft: t(b.rearLeftWindow), rearRight: t(b.rearRightWindow), sunroof: t(b.sunroofStatus) };
   const doors = { driver: t(b.driverDoor), passenger: t(b.passengerDoor), rearLeft: t(b.rearLeftDoor), rearRight: t(b.rearRightDoor), boot: t(b.bootStatus), bonnet: t(b.bonnetStatus) };
   const soc = typeof m.bmsPackSOCDsp === "number" && m.bmsPackSOCDsp >= 0 && m.bmsPackSOCDsp <= 1000 ? m.bmsPackSOCDsp / 10 : null;
@@ -370,6 +371,24 @@ async function runDeparture(profile) {
       // Et timeout betyder ofte bare, at bilen ikke nåede at bekræfte i tide
       results.push({ cmd, ok: e.status === 504 ? null : false, error: e.message });
     }
+  }
+  return results;
+}
+
+// Stopper opvarmningen: klima, og de ekstra trin der var valgt
+async function stopDeparture(profile) {
+  const p = { ...DEFAULT_SETTINGS.depart, ...(profile || {}) };
+  const fast = { maxPolls: 4, delayMs: 2000 };
+  const steps = [["climate_stop", {}]];
+  if (p.seatLeft > 0) steps.push(["seat_heat", { side: "left", level: 0 }]);
+  if (p.seatRight > 0) steps.push(["seat_heat", { side: "right", level: 0 }]);
+  if (p.steering) steps.push(["steering_heat", { on: false }]);
+  if (p.rearDefrost) steps.push(["rear_defrost", { on: false }]);
+  if (p.batteryHeat) steps.push(["battery_heat", { on: false }]);
+  const results = [];
+  for (const [cmd, body] of steps) {
+    try { await COMMANDS[cmd](body, fast); results.push({ cmd, ok: true }); }
+    catch (e) { results.push({ cmd, ok: e.status === 504 ? null : false, error: e.message }); }
   }
   return results;
 }
@@ -649,9 +668,9 @@ async function tick(env, { manual = false } = {}) {
         await ensureSession(env);
         const r = await runDeparture(settings.depart);
         report.actions.push({ schedule: s.id, results: r });
-        db.lastDepart = { at: now, by: "plan", time: s.time, results: r };
+        db.lastDepart = { at: now, by: "plan", time: s.time, ready: s.ready || s.time, profile: settings.depart, results: r };
       } catch (e) {
-        db.lastDepart = { at: now, by: "plan", time: s.time, error: e.message };
+        db.lastDepart = { at: now, by: "plan", time: s.time, ready: s.ready || s.time, profile: settings.depart, error: e.message };
       }
     }
   }
@@ -853,11 +872,12 @@ export default {
 
       if (route === "/api/depart" && request.method === "POST") {
         const settings = await getSettings(env);
-        const profile = { ...settings.depart, ...(body.profile || {}) };
-        const results = await withSession(env, () => runDeparture(profile));
+        const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+        const stopping = body.stop === true;
+        const profile = stopping ? { ...settings.depart, ...(db.lastDepart?.profile || {}), ...(body.profile || {}) } : { ...settings.depart, ...(body.profile || {}) };
+        const results = await withSession(env, () => (stopping ? stopDeparture(profile) : runDeparture(profile)));
         if (env.DATA) {
-          const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
-          db.lastDepart = { at: Date.now(), by: "app", results };
+          db.lastDepart = stopping ? { ...(db.lastDepart || {}), stoppedAt: Date.now() } : { at: Date.now(), by: "app", profile, results };
           await kvPut(env, "db", db);
         }
         const failed = results.filter((r) => r.ok === false);

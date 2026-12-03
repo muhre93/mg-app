@@ -203,7 +203,19 @@ body.locked{overflow:hidden}
 .sk{background:linear-gradient(90deg,#1c1c20 25%,#26262b 50%,#1c1c20 75%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:6px;color:transparent!important}
 @keyframes sk{to{background-position:-200% 0}}
 /* bil set oppefra */
-.carwrap{display:flex;justify-content:center;padding:6px 0 4px}
+.btn.stop{background:#2A1010;border-color:#7f1d1d;color:#FCA5A5}
+.btn.stop i{color:var(--bad)}
+.heat{margin-top:10px;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.heat.on{border-color:var(--accent);background:var(--accent-bg)}
+.heat .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.heat.on .hd{color:var(--accent-2)}
+.heat .steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.heat .st{display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:6px 10px;border-radius:999px;background:#111113;border:1px solid var(--line)}
+.heat .st i{font-size:16px;color:var(--muted)}
+.heat .st.ok i{color:var(--ok)} .heat .st.wait i{color:var(--warn)} .heat .st.bad i{color:var(--bad)}
+.heat .st.ok{border-color:#065f46} .heat .st.wait{border-color:#6b4f12} .heat .st.bad{border-color:#7f1d1d;color:#FCA5A5}
+.heat .flame{display:inline-block;animation:flick 1.6s ease-in-out infinite}
+@keyframes flick{50%{transform:scale(1.15) rotate(-6deg);opacity:.8}}
 .carsvg{width:210px;height:auto;overflow:visible}
 .carsvg .body{fill:#16161A;stroke:#3F3F46;stroke-width:2}
 .carsvg .roof{fill:#0F1116;stroke:#2A2E36;stroke-width:1.5}
@@ -255,8 +267,8 @@ body.locked{overflow:hidden}
       <div class="km" id="range">– km</div>
       <div class="chg"><i class="ti ti-bolt"></i> Lader</div>
     </div></div></div>
-    <button class="btn primary big" id="departBtn"><i class="ti ti-flame"></i> Varm op og afrim</button>
-    <div class="sub center" style="margin-top:6px" id="departSummary"></div>
+    <button class="btn primary big" id="departBtn" data-heatbtn><i class="ti ti-flame"></i> <span>Varm op og afrim</span></button>
+    <div class="heat" data-heatcard></div>
     <div class="grid2 stagger" style="margin-top:14px">
       <div class="tile" id="tLock" style="--i:0"><div class="lbl">Lås</div><div class="val" id="vLock">–</div></div>
       <button class="tile" id="tOpen" style="--i:1" data-sheet="car"><div class="lbl">Døre og ruder</div><div class="val" id="vOpen">–</div><div class="small" id="vOpenSub"></div></button>
@@ -285,14 +297,12 @@ body.locked{overflow:hidden}
         <div class="v" id="tVal">22°</div>
         <button class="iconbtn" id="tPlus" aria-label="Varmere"><i class="ti ti-plus"></i></button>
       </div>
-      <div class="grid2" style="margin-top:8px">
-        <button class="btn primary" id="departNow"><i class="ti ti-flame"></i> Start opvarmning</button>
-        <button class="btn" data-cmd="climate_stop"><i class="ti ti-player-stop"></i> Stop</button>
-      </div>
-      <div class="sub center" style="margin-top:8px">Bilen kører klimaet i en begrænset tid og slukker selv.</div>
+      <button class="btn primary big" id="departNow" data-heatbtn style="margin-top:8px"><i class="ti ti-flame"></i> <span>Start opvarmning</span></button>
+      <div class="heat" data-heatcard></div>
     </div>
 
     <div class="section-t">Opvarmningen starter også <span class="pill">gemmes automatisk</span></div>
+    <div class="sub" style="margin:-2px 2px 10px">Valgene her tænder ikke noget med det samme. De bruges, når du trykker <b>Start opvarmning</b>, og ved planlagt opvarmning.</div>
     <div class="card" style="padding:6px 14px">
       <button class="toggle" data-opt="frontDefrost"><span class="tl"><i class="ti ti-snowflake"></i><span>Afrim forrude<small>Fuld blæser på ruden i stedet for normal varme</small></span></span><span class="sw"></span></button>
       <button class="toggle" data-opt="rearDefrost"><span class="tl"><i class="ti ti-temperature-sun"></i><span>Bagrude</span></span><span class="sw"></span></button>
@@ -324,7 +334,7 @@ body.locked{overflow:hidden}
       </div>
       <button class="btn primary" id="addSchedule" style="margin-top:12px"><i class="ti ti-alarm-plus"></i> Tilføj planlagt opvarmning</button>
     </div>
-    <div class="foot" id="klimaFoot">Workeren starter opvarmningen af sig selv, også når telefonen er slukket. Tider rundes til nærmeste kvarter.</div>
+    <div class="foot" id="klimaFoot"></div>
   </section>
 
   <!-- ============ LAD ============ -->
@@ -409,38 +419,16 @@ body.locked{overflow:hidden}
 <!-- Bil set oppefra -->
 <div class="sheet-bg" id="sheet-car"><div class="sheet">
   <div class="grab"></div>
-  <div class="spread"><h2>Døre og ruder</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
-  <div class="carwrap">
-    <svg class="carsvg" id="carSvg" viewBox="0 0 220 420" role="img" aria-label="Bilen set oppefra">
-      <rect class="hatch bonnet" id="pBonnet" x="52" y="22" width="116" height="62" rx="26"/>
-      <rect class="lamp" x="58" y="18" width="26" height="6" rx="3"/><rect class="lamp" x="136" y="18" width="26" height="6" rx="3"/>
-      <rect class="body" x="44" y="70" width="132" height="280" rx="30"/>
-      <rect class="glass" x="58" y="96" width="104" height="44" rx="12"/>
-      <rect class="roof" x="62" y="146" width="96" height="150" rx="14"/>
-      <rect class="glass" x="62" y="302" width="96" height="30" rx="10"/>
-      <rect class="door l" id="pDoorDriver" x="36" y="146" width="14" height="74" rx="5"/>
-      <rect class="door l" id="pDoorRearLeft" x="36" y="224" width="14" height="72" rx="5"/>
-      <rect class="door r" id="pDoorPassenger" x="170" y="146" width="14" height="74" rx="5"/>
-      <rect class="door r" id="pDoorRearRight" x="170" y="224" width="14" height="72" rx="5"/>
-      <rect class="win" id="wDriver" x="52" y="152" width="6" height="62" rx="3"/>
-      <rect class="win" id="wRearLeft" x="52" y="230" width="6" height="60" rx="3"/>
-      <rect class="win" id="wPassenger" x="162" y="152" width="6" height="62" rx="3"/>
-      <rect class="win" id="wRearRight" x="162" y="230" width="6" height="60" rx="3"/>
-      <rect class="hatch boot" id="pBoot" x="56" y="340" width="108" height="50" rx="22"/>
-      <rect class="tail" x="56" y="392" width="30" height="5" rx="2.5"/><rect class="tail" x="134" y="392" width="30" height="5" rx="2.5"/>
-      <g class="lockbadge"><circle cx="110" cy="221" r="20" fill="#0E1A2E" stroke="#3D8BFF"/><text x="110" y="228" text-anchor="middle" font-size="20" fill="#6FA8FF" font-family="tabler-icons">&#xeae2;</text></g>
-      <text x="16" y="186" font-size="11" fill="#71717A" font-family="Space Grotesk">VF</text><text x="16" y="264" font-size="11" fill="#71717A" font-family="Space Grotesk">VB</text>
-      <text x="190" y="186" font-size="11" fill="#71717A" font-family="Space Grotesk">HF</text><text x="190" y="264" font-size="11" fill="#71717A" font-family="Space Grotesk">HB</text>
-    </svg>
-  </div>
-  <div class="parts" id="parts"></div>
+  <div class="spread"><h2>Døre, ruder og dæk</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+
+  <div class="parts" id="parts" style="margin-top:14px"></div>
   <div class="section-t">Ruder</div>
   <div class="grid3">
     <button class="btn sm" data-win="close"><i class="ti ti-arrow-bar-to-up"></i> Luk</button>
     <button class="btn sm" data-win="vent"><i class="ti ti-wind"></i> Udluft</button>
     <button class="btn sm" data-win="open"><i class="ti ti-arrow-bar-to-down"></i> Åbn</button>
   </div>
-  <div class="sub" style="margin-top:8px">Din MG S6 kan kun styre alle fire ruder samlet. Hver rudes status vises ovenfor.</div>
+  <div class="sub" style="margin-top:8px"><b>Udluft</b> åbner alle fire ruder et par centimeter, så varm luft kan slippe ud, fx når bilen har holdt i solen. <b>Luk</b> lukker dem igen. Din MG S6 kan kun styre de fire ruder samlet.</div>
   <div class="section-t">Dæktryk</div>
   <div class="parts" id="tyres"></div>
 </div></div>
@@ -681,37 +669,97 @@ $('#refreshBtn').addEventListener('click', () => {
 });
 
 // ---------- Klar til afgang ----------
-function departSummary() {
-  const d = cfg.depart, parts = [d.frontDefrost ? 'afrimning' : `${cfg.temp}°`];
-  if (d.seatLeft > 0) parts.push(`sæde V${d.seatLeft}`);
-  if (d.seatRight > 0) parts.push(`sæde H${d.seatRight}`);
-  if (d.steering) parts.push('rat');
-  if (d.rearDefrost) parts.push('bagrude');
-  if (d.batteryHeat) parts.push('batteri');
-  return parts.join(' · ');
+function profileItems(pr) {
+  const d = { ...cfg.depart, ...(pr || {}) }, t = d.temp ?? cfg.temp, out = [];
+  out.push(d.frontDefrost ? ['ti-snowflake', 'Afrim forrude', 'defrost'] : ['ti-temperature', `Klima ${t}°`, 'climate_start']);
+  if (d.seatLeft > 0) out.push(['ti-armchair', `Sæde V niveau ${d.seatLeft}`, 'seat_heat']);
+  if (d.seatRight > 0) out.push(['ti-armchair', `Sæde H niveau ${d.seatRight}`, 'seat_heat']);
+  if (d.steering) out.push(['ti-steering-wheel', 'Rattvarme', 'steering_heat']);
+  if (d.rearDefrost) out.push(['ti-temperature-sun', 'Bagrude', 'rear_defrost']);
+  if (d.batteryHeat) out.push(['ti-battery-charging-2', 'Varm batteri', 'battery_heat']);
+  return out;
 }
+function departSummary(pr) { return profileItems(pr).map(x => x[1]).join(' · '); }
+
+// Seneste opvarmning: fra appen selv eller fra Workeren (planlagt)
+const HEAT_MIN = 20; // vis "i gang" i højst 20 min, eller til bilen melder klima slukket
+function lastHeat() {
+  const mine = load('mgapp.heat', null), srv = data?.lastDepart || null;
+  let h = mine;
+  if (srv && (!h || (srv.at || 0) > (h.at || 0))) h = srv;
+  if (srv && h && srv.at === h.at && srv.stoppedAt) h = { ...h, stoppedAt: srv.stoppedAt };
+  return h;
+}
+function heatActive() {
+  const h = lastHeat();
+  if (!h || !h.at || h.stoppedAt || h.error) return false;
+  if (Date.now() - h.at > HEAT_MIN * 60e3) return false;
+  if (status && status.trusted !== false && status.statusTime && status.statusTime > h.at + 3 * 60e3 && !status.climateOn) return false;
+  return true;
+}
+function renderHeat() {
+  const active = heatActive(), h = lastHeat();
+  $$('[data-heatbtn]').forEach(b => {
+    b.classList.toggle('primary', !active); b.classList.toggle('stop', active);
+    b.querySelector('i').className = 'ti ' + (active ? 'ti-player-stop' : 'ti-flame');
+    b.querySelector('span').textContent = active ? 'Stop opvarmning' : (b.id === 'departBtn' ? 'Varm op og afrim' : 'Start opvarmning');
+  });
+  $$('[data-heatcard]').forEach(el => {
+    el.classList.toggle('on', active);
+    if (active) {
+      const res = Object.fromEntries((h.results || []).map(r => [r.cmd, r.ok]));
+      const mins = Math.max(0, Math.round((Date.now() - h.at) / 60000));
+      el.innerHTML = `<div class="hd"><span><i class="ti ti-flame flame"></i> Opvarmning i gang${h.by === 'plan' ? ' (planlagt)' : ''}</span><span class="mono">startet ${hhmm(h.at)} · ${mins} min</span></div>
+        <div class="steps">${profileItems(h.profile).map(([ic, txt, cmd]) => { const ok = res[cmd]; const c = ok === true ? 'ok' : ok === false ? 'bad' : 'wait'; const si = ok === true ? 'ti-circle-check' : ok === false ? 'ti-circle-x' : 'ti-clock';
+          return `<span class="st ${c}"><i class="ti ${si}"></i>${esc(txt)}</span>`; }).join('')}</div>
+        <div class="sub" style="margin-top:8px">Grøn: bekræftet af bilen · gul: sendt, men ikke bekræftet. Bilen slukker selv efter en tid, eller tryk Stop.</div>`;
+    } else {
+      el.innerHTML = `<div class="hd"><span>Når du trykker, starter</span><span>${h && h.stoppedAt ? 'stoppet ' + hhmm(h.stoppedAt) : h && h.at ? 'sidst ' + ago(h.at) : ''}</span></div>
+        <div class="steps">${profileItems().map(([ic, txt]) => `<span class="st"><i class="ti ${ic}"></i>${esc(txt)}</span>`).join('')}</div>`;
+    }
+  });
+}
+setInterval(() => { if (document.visibilityState === 'visible') renderHeat(); }, 30000);
+
 async function depart(btn) {
+  if (heatActive()) return stopHeat(btn);
   vibe();
   btn?.classList.add('busy');
-  toast('Varmer bilen op… ' + departSummary(), 'busy');
+  const profile = { ...cfg.depart, temp: cfg.temp };
+  toast('Starter opvarmning… ' + departSummary(profile), 'busy');
   try {
     let res;
-    try { res = await api('/api/depart', { method: 'POST', body: { profile: { ...cfg.depart, temp: cfg.temp } } }); }
+    try { res = await api('/api/depart', { method: 'POST', body: { profile } }); }
     catch (e) {
       if (!/Ukendt adresse/.test(e.message)) throw e;
-      // gammel Worker: kun klima
       await api('/api/command', { method: 'POST', body: { cmd: 'climate_start', temp: cfg.temp } });
       res = { results: [{ cmd: 'climate_start', ok: true }] };
     }
+    save('mgapp.heat', { at: Date.now(), by: 'app', profile, results: res.results });
     const bad = res.results.filter(r => r.ok === false);
     toast(bad.length ? `Startet, men ${bad.length} trin fejlede` : 'Opvarmning startet', bad.length ? 'bad' : 'ok', 3500);
     vibe(30);
+    renderHeat();
     setTimeout(() => loadStatus(false), 8000);
   } catch (e) { toast(e.message, 'bad', 5000); }
   finally { btn?.classList.remove('busy'); }
 }
-$('#departBtn').addEventListener('click', e => depart(e.currentTarget));
-$('#departNow').addEventListener('click', e => depart(e.currentTarget));
+async function stopHeat(btn) {
+  const h = lastHeat();
+  vibe(); btn?.classList.add('busy');
+  toast('Stopper opvarmning…', 'busy');
+  try {
+    try { await api('/api/depart', { method: 'POST', body: { stop: true, profile: h?.profile } }); }
+    catch (e) { if (!/Ukendt adresse/.test(e.message)) throw e; await api('/api/command', { method: 'POST', body: { cmd: 'climate_stop' } }); }
+    save('mgapp.heat', { ...(h || { at: Date.now() }), stoppedAt: Date.now() });
+    if (data?.lastDepart) data.lastDepart.stoppedAt = Date.now();
+    toast('Opvarmning stoppet', 'ok', 3000);
+    renderHeat();
+    setTimeout(() => loadStatus(false), 8000);
+  } catch (e) { toast(e.message, 'bad', 5000); }
+  finally { btn?.classList.remove('busy'); }
+}
+$$('[data-heatbtn]').forEach(b => b.addEventListener('click', e => depart(e.currentTarget)));
 
 let departSaveTimer;
 function saveDepart() {
@@ -734,7 +782,7 @@ function renderDepart() {
   $('#tVal').textContent = cfg.temp + '°';
   $$('.toggle[data-opt]').forEach(t => t.classList.toggle('on', !!cfg.depart[t.dataset.opt]));
   $$('[data-seat]').forEach(seg => $$('button', seg).forEach(b => b.classList.toggle('on', Number(b.dataset.l) === Number(cfg.depart[seg.dataset.seat] || 0))));
-  $('#departSummary').textContent = departSummary();
+  renderHeat();
 }
 
 // ---------- planlagte tider ----------
@@ -746,6 +794,16 @@ function dayText(days) {
   if (s === '1,2,3,4,5,6,7') return 'Alle dage';
   return days.sort().map(d => DAYN[d]).join(' ');
 }
+function nextRun(s) {
+  if (!s.enabled) return null;
+  const [h, m] = s.time.split(':').map(Number), now = new Date();
+  for (let i = 0; i < 8; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m);
+    const wd = d.getDay() || 7;
+    if (d > now && (s.days || []).includes(wd)) return d;
+  }
+  return null;
+}
 function renderSchedules() {
   const el = $('#schedules');
   if (data && !data.features?.storage) {
@@ -754,11 +812,12 @@ function renderSchedules() {
     return;
   }
   $('#schedAddCard').style.display = '';
+  $('#klimaFoot').innerHTML = `Planlagt opvarmning starter det samme som knappen: <b>${esc(departSummary())}</b>. Workeren gør det af sig selv, også når telefonen er slukket. Tider rundes til nærmeste kvarter.`;
   const list = data?.settings?.schedules || [];
   if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-alarm"></i></div>
-      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}, varm kl. ${esc(s.ready || '')}` : 'starter til tiden'}</div></button>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long' })} kl. ${esc(s.time)}</div>` : ''; })()}</button>
       <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
     </div>`).join('');
   el.classList.add('stagger');
@@ -907,6 +966,7 @@ function renderStatus() {
   $$('[data-pct]').forEach(b => b.classList.toggle('on', Number(b.dataset.pct) === s.targetSoc));
   renderInterior();
   if ($('#sheet-car').classList.contains('open')) renderCar();
+  renderHeat();
 }
 function renderInterior() {
   let c = null, t = null;
@@ -922,11 +982,6 @@ function renderInterior() {
 function renderCar() {
   const s = status || {};
   const d = s.doors || {}, w = s.windows || {};
-  const set = (id, open, cls = 'open') => { const el = $('#' + id); el.classList.remove('open', 'vent'); if (open) el.classList.add(cls); };
-  set('pDoorDriver', d.driver); set('pDoorPassenger', d.passenger); set('pDoorRearLeft', d.rearLeft); set('pDoorRearRight', d.rearRight);
-  set('pBoot', d.boot); set('pBonnet', d.bonnet);
-  ['Driver', 'Passenger', 'RearLeft', 'RearRight'].forEach(k => set('w' + k, w[k[0].toLowerCase() + k.slice(1)]));
-  $('#carSvg').classList.toggle('locked', !!s.locked);
   const part = (name, v, open = 'Åben', closed = 'Lukket') => `<div class="part ${v == null ? '' : v ? 'open' : 'closed'}"><span>${name}</span><b>${v == null ? '–' : v ? open : closed}</b></div>`;
   $('#parts').innerHTML = [
     part('Førerdør', d.driver), part('Passagerdør', d.passenger), part('Bagdør V', d.rearLeft), part('Bagdør H', d.rearRight),
@@ -940,10 +995,7 @@ function renderCar() {
 $$('[data-win]').forEach(b => b.addEventListener('click', async () => {
   const a = b.dataset.win;
   if (a !== 'close' && !confirm(a === 'open' ? 'Åbne alle fire ruder helt?' : 'Åbne ruderne lidt for udluftning?')) return;
-  // vis bevægelsen med det samme
-  ['Driver', 'Passenger', 'RearLeft', 'RearRight'].forEach(k => { const el = $('#w' + k); el.classList.remove('open', 'vent'); if (a !== 'close') el.classList.add(a === 'open' ? 'open' : 'vent'); });
-  const ok = await command('windows', { action: a }, null, b);
-  if (!ok) renderCar();
+  await command('windows', { action: a }, null, b);
 }));
 
 // ---------- ture ----------
@@ -1003,13 +1055,17 @@ function renderPlan() {
     out.innerHTML = `<div class="sub">${!f.storage ? 'Mangler lageret (KV) og kvarter-trigger i Cloudflare.' : 'Mangler EASEE_USER og EASEE_PASS i Cloudflare.'} Indtil da vises kun et skøn ud fra elpriserne.</div>` + previewPlan();
     return;
   }
-  if (!es?.connected) { pill.textContent = 'stik ikke i'; out.innerHTML = `<div class="sub">Sæt stikket i, så laver appen en plan med det samme (standard: ${cfg.defHours === 'off' ? 'Easee styrer' : 'inden for ' + cfg.defHours + ' t'}). Du kan altid vælge om.</div>`; return; }
+  if (!es?.connected && !(plan && plan.mode)) { pill.textContent = data?.easeeError ? 'ukendt' : 'stik ikke i'; out.innerHTML = `<div class="sub">Sæt stikket i, så laver appen en plan med det samme (standard: ${cfg.defHours === 'off' ? 'Easee styrer' : 'inden for ' + cfg.defHours + ' t'}). Du kan altid vælge om.</div>`; return; }
   if (!plan) { pill.textContent = 'venter'; out.innerHTML = '<div class="sub">Planen laves ved næste kvarter.</div>'; return; }
   if (plan.mode === 'now') { pill.textContent = 'lader nu'; out.innerHTML = '<div class="sub">Laderen kører uden pauser, til bilen er fuld til ladegrænsen.</div>'; return; }
   if (plan.mode === 'off') { pill.textContent = 'Easee styrer'; out.innerHTML = '<div class="sub">Appen blander sig ikke. Easee-laderen følger sine egne indstillinger.</div>'; return; }
   if (plan.done) { pill.textContent = 'færdig'; out.innerHTML = `<div class="sub tg"><i class="ti ti-circle-check"></i> Bilen har nået ${plan.target || ''} %.</div>`; return; }
   pill.textContent = 'aktiv';
-  if (plan.note) { out.innerHTML = `<div class="sub ty">${esc(plan.note)}</div>`; return; }
+  if (plan.note) {
+    out.innerHTML = `<div class="sub ty">${esc(plan.note)}</div>` + (/batteri/i.test(plan.note) ? '<button class="btn sm" id="planFix" style="margin-top:10px"><i class="ti ti-settings"></i> Åbn indstillinger</button>' : '') + previewPlan();
+    $('#planFix')?.addEventListener('click', openSettings);
+    return;
+  }
   const now = Date.now();
   out.innerHTML = `<div class="sub">${fmt(plan.needKwh, 1)} kWh fra ${Math.round(plan.soc)} % til ${plan.target} % · færdig senest ${hhmm(plan.deadline)}</div>
     <div class="plan stagger">${(plan.slots || []).map((s, i) => `<div class="p ${now >= s.start && now < s.end ? 'now' : ''}" style="--i:${i}"><span>${dayName(s.start).split(' ')[0]} ${hhmm(s.start)}–${hhmm(s.end)}</span><span>${kr(s.cost)} kr</span></div>`).join('')}</div>
