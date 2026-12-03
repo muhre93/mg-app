@@ -1,25 +1,36 @@
-// MG-app Worker (v2)
-// Taler med MG iSMART (Europa) på vegne af appen. Bygget efter open source-projektet
-// SAIC-iSmart-API (saic-python-client-ng). Uofficielt – MG kan ændre deres API.
+// MG-app Worker (v3)
+// Taler med MG iSMART (Europa) og Easee på vegne af appen, og kører selv hvert kvarter:
+// planlagt klima, turlog, smart opladning efter elprisen og ladestatistik.
+// MG-delen er bygget efter open source-projektet SAIC-iSmart-API (saic-python-client-ng).
+// Uofficielt – MG kan ændre deres API.
 //
-// Secrets i Cloudflare (Settings -> Variables and Secrets, type: Secret):
-//   MG_USER    = e-mail på den ekstra iSMART-konto, som bilen er delt med
-//   MG_PASS    = adgangskode til den konto
-//   ACCESS_KEY = langt kodeord, som appen sender med i headeren "x-access-key"
+// Opsætning i Cloudflare:
+//   Secrets:  MG_USER, MG_PASS, ACCESS_KEY, EASEE_USER, EASEE_PASS
+//   KV:       binding "DATA" -> namespace MG_DATA
+//   Cron:     */15 * * * *
 //
-// Endpoints (alle kræver x-access-key, eller ?key= for GET):
-//   GET  /api/status   seneste kendte status fra MG (vækker ikke bilen)
-//   POST /api/refresh  vækker bilen og henter frisk status (bruges sparsomt)
-//   POST /api/command  { "cmd": "...", ... }  fjernstyring, se COMMANDS nederst
-//   GET  /api/raw      rå data fra MG til fejlsøgning (indeholder GPS og stelnummer)
+// Endpoints (alle kræver headeren x-access-key, eller ?key= for GET):
+//   GET  /api/status    seneste kendte bilstatus (vækker ikke bilen)
+//   POST /api/refresh   vækker bilen og henter frisk status
+//   POST /api/command   { "cmd": "...", ... } fjernstyring
+//   POST /api/depart    "Klar til afgang" med de gemte klima-indstillinger
+//   GET  /api/data      indstillinger, ladeplan, Easee-status, ture og statistik
+//   POST /api/settings  gem indstillinger (delvis opdatering)
+//   POST /api/plan      { "hours": 6|12|18|24 } eller { "mode": "now" | "off" }
+//   GET  /api/raw       rå MG-data til fejlsøgning
 
 const BASE_URI = "https://gateway-mg-eu.soimt.com/api.app/v1/";
 const TENANT_ID = "459771";
 const REGION = "eu";
 const DEVICE_APP_ID = "com.saicmotor.europecar";
 const USER_AGENT = "Europe/2.1.0 (iPad; iOS 18.5; Scale/2.00)";
+const EASEE = "https://api.easee.com";
+const TZ = "Europe/Copenhagen";
+const QUARTER = 15 * 60 * 1000;
 
-// ---------- kryptografi (som MG-appen) ----------
+// =====================================================================
+// Kryptografi (som MG-appen)
+// =====================================================================
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 const toHex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -85,8 +96,10 @@ async function decryptResponse(text, headers) {
   return aesDecryptHex(content, await md5(sendDate + "1" + origCt), await md5(sendDate));
 }
 
-// ---------- MG API ----------
-class MgError extends Error {
+// =====================================================================
+// MG API
+// =====================================================================
+class AppError extends Error {
   constructor(msg, status = 502) {
     super(msg);
     this.status = status;
@@ -113,26 +126,23 @@ async function apiCall(method, path, { params, form, json, token = "", extraHead
   try {
     data = JSON.parse(plain);
   } catch {
-    throw new MgError(`MG svarede ikke med JSON (HTTP ${res.status})`);
+    throw new AppError(`MG svarede ikke med JSON (HTTP ${res.status})`);
   }
   return { status: res.status, eventId: res.headers.get("event-id"), data };
 }
 
-function isAuthError(r) {
-  const code = r.data?.code;
-  return r.status === 401 || r.status === 403 || code === 401 || code === 403;
-}
+const isAuthError = (r) => [401, 403].includes(r.status) || [401, 403].includes(r.data?.code);
 
 function check(r, what) {
-  if (isAuthError(r)) throw new MgError(`${what}: MG afviste login`, 401);
-  if (r.data?.code !== 0) throw new MgError(`${what}: ${r.data?.message || "ukendt fejl"} (kode ${r.data?.code})`);
+  if (isAuthError(r)) throw new AppError(`${what}: MG afviste login`, 401);
+  if (r.data?.code !== 0) throw new AppError(`${what}: ${r.data?.message || "ukendt fejl"} (kode ${r.data?.code})`);
   return r.data.data;
 }
 
-// Login-token og bilens VIN genbruges, så længe Workeren er varm
+// Genbruges så længe Workeren er varm
 let session = { token: null, expires: 0, vin: null, vinHash: null, car: null };
 
-async function login(env) {
+async function mgLogin(env) {
   const deviceId = "simulator*********************************************" + Math.floor(Date.now() / 1000);
   const r = await apiCall("POST", "/oauth/token", {
     form: {
@@ -148,17 +158,17 @@ async function login(env) {
     extraHeaders: { Authorization: "Basic c3dvcmQ6c3dvcmRfc2VjcmV0" },
   });
   const data = check(r, "Login");
-  if (!data?.access_token) throw new MgError("Login: ingen adgangsnøgle fra MG", 401);
+  if (!data?.access_token) throw new AppError("Login: ingen adgangsnøgle fra MG", 401);
   session.token = data.access_token;
   session.expires = Date.now() + Math.max(60, (data.expires_in || 3600) - 300) * 1000;
 }
 
 async function ensureSession(env) {
-  if (!session.token || Date.now() > session.expires) await login(env);
+  if (!session.token || Date.now() > session.expires) await mgLogin(env);
   if (!session.vin) {
     const list = check(await apiCall("GET", "/vehicle/list", { token: session.token }), "Billiste");
     const cars = list?.vinList || [];
-    if (!cars.length) throw new MgError("Kontoen har ingen biler. Del bilen med kontoen i iSMART-appen.", 404);
+    if (!cars.length) throw new AppError("Kontoen har ingen biler. Del bilen med kontoen i iSMART-appen.", 404);
     const car = cars.find((c) => c.isCurrentVehicle) || cars[0];
     session.vin = car.vin;
     session.vinHash = await sha256(car.vin);
@@ -166,7 +176,6 @@ async function ensureSession(env) {
   }
 }
 
-// Kører et kald; ved udløbet login logges der ind igen én gang
 async function withSession(env, fn) {
   await ensureSession(env);
   try {
@@ -182,29 +191,42 @@ async function withSession(env, fn) {
 }
 
 // MG's "event-id"-mønster: første svar er ofte "arbejder på det", så der spørges igen
-async function callWithEventId(method, path, { params, json, delayMs = 3000, maxMs = 28000 } = {}) {
+async function callWithEventId(method, path, { params, json, delayMs = 3000, maxMs = 28000, maxPolls = 12 } = {}) {
   const started = Date.now();
   let eventId = "0";
-  for (;;) {
+  for (let poll = 1; ; poll++) {
     const r = await apiCall(method, path, { params, json, token: session.token, extraHeaders: { "event-id": eventId } });
-    if (isAuthError(r)) throw new MgError("MG afviste login", 401);
+    if (isAuthError(r)) throw new AppError("MG afviste login", 401);
     const code = r.data?.code;
     if (code === 0 && "data" in r.data) return r.data.data;
     if (code === 0 && method === "POST" && !r.eventId) return null;
-    if ([2, 3, 7].includes(code)) throw new MgError(`${r.data?.message || "MG afviste kaldet"} (kode ${code})`);
+    if ([2, 3, 7].includes(code)) throw new AppError(`${r.data?.message || "MG afviste kaldet"} (kode ${code})`);
     if (r.eventId && !("data" in r.data)) eventId = r.eventId;
-    else if (code !== 0 && eventId === "0") throw new MgError(`${r.data?.message || "ukendt fejl"} (kode ${code})`);
-    if (Date.now() - started > maxMs) throw new MgError("Bilen svarede ikke i tide. Den kan være uden forbindelse.", 504);
+    else if (code !== 0 && eventId === "0") throw new AppError(`${r.data?.message || "ukendt fejl"} (kode ${code})`);
+    if (Date.now() - started > maxMs || poll >= maxPolls) {
+      throw new AppError("Bilen svarede ikke i tide. Den kan være uden forbindelse.", 504);
+    }
     await new Promise((res) => setTimeout(res, delayMs));
   }
 }
 
-// ---------- oversæt MG-data til appens format ----------
+async function getCachedStatus() {
+  return check(
+    await apiCall("GET", "/vehicle/status/cache", { params: { vin: session.vinHash, vehStatusReqType: "2" }, token: session.token }),
+    "Status"
+  );
+}
+
+// =====================================================================
+// MG-data til appens format
+// =====================================================================
 const div10 = (v) => (v === null || v === undefined || v < 0 ? null : Math.round(v) / 10);
 const TARGET_SOC = { 1: 40, 2: 50, 3: 60, 4: 70, 5: 80, 6: 90, 7: 100 };
 const TARGET_CODE = { 40: 1, 50: 2, 60: 3, 70: 4, 80: 5, 90: 6, 100: 7 };
 const tyre = (v) => (v >= 1 && v <= 255 ? Math.round(v * 4) / 100 : null);
 const bin = (v) => (v === undefined || v === null ? null : v !== 0);
+// MG sender temperaturer med en forskydning; ugyldige værdier (-128 o.l.) filtreres fra
+const temp = (v) => (typeof v === "number" && v > -60 && v < 90 ? v : null);
 
 function summarize(src) {
   const b = src?.basicVehicleStatus || {};
@@ -243,8 +265,8 @@ function summarize(src) {
       rearLeft: tyre(b.rearLeftTyrePressure),
       rearRight: tyre(b.rearRightTyrePressure),
     },
-    interiorTemp: b.interiorTemperature ?? null,
-    exteriorTemp: b.exteriorTemperature ?? null,
+    interiorTemp: temp(b.interiorTemperature),
+    exteriorTemp: temp(b.exteriorTemperature),
     climateOn: b.remoteClimateStatus ? b.remoteClimateStatus > 0 : false,
     seatHeat: { left: b.frontLeftSeatHeatLevel ?? null, right: b.frontRightSeatHeatLevel ?? null },
     steeringHeat: b.steeringHeatLevel ? b.steeringHeatLevel > 0 : false,
@@ -256,57 +278,474 @@ function summarize(src) {
   };
 }
 
-// ---------- fjernkommandoer ----------
+// =====================================================================
+// Fjernkommandoer
+// =====================================================================
 const P = (id, bytes) => ({ paramId: id, paramValue: b64(bytes) });
 const END = P(255, [0, 0, 0, 0]);
-const control = (type, params) => async () =>
+const control = (type, params, opts = {}) =>
   callWithEventId("POST", "/vehicle/control", {
     json: { rvcParams: params, rvcReqType: type, vin: session.vinHash },
     delayMs: 1500,
+    ...opts,
   });
-const chargeControl = (ctrl) => async () =>
-  callWithEventId("POST", "/vehicle/charging/control", {
-    json: { chrgCtrlReq: ctrl, tboxEleccLckCtrlReq: 0, tboxV2XReq: 0, vin: session.vinHash },
-  });
-
-function tempIdx(c) {
-  const t = Math.min(28, Math.max(16, Math.round(Number(c) || 22)));
-  return 2 + t - 16;
-}
+const tempIdx = (c) => 2 + Math.min(28, Math.max(16, Math.round(Number(c) || 22))) - 16;
 
 const COMMANDS = {
-  lock: () => control("1", null)(),
-  unlock: () => control("2", [P(4, [0]), P(5, [0]), P(6, [0]), P(7, [3]), END])(),
-  tailgate_open: () => control("9", [P(31, [1])])(),
-  tailgate_close: () => control("9", [P(31, [2])])(),
-  find: () => control("0", [P(1, [1]), P(2, [1]), P(3, [1]), END])(),
-  find_stop: () => control("0", [P(1, [0]), P(2, [0]), P(3, [0]), END])(),
-  climate_start: (b) => control("6", [P(19, [2]), P(20, [tempIdx(b.temp)]), END])(),
-  climate_stop: () => control("6", [P(19, [0]), P(22, [0]), END])(),
-  defrost: () => control("6", [P(19, [5]), P(20, [8]), P(22, [1]), END])(),
-  seat_heat: (b) => {
+  lock: (b, o) => control("1", null, o),
+  unlock: (b, o) => control("2", [P(4, [0]), P(5, [0]), P(6, [0]), P(7, [3]), END], o),
+  tailgate_open: (b, o) => control("9", [P(31, [1])], o),
+  tailgate_close: (b, o) => control("9", [P(31, [2])], o),
+  find: (b, o) => control("0", [P(1, [1]), P(2, [1]), P(3, [1]), END], o),
+  find_stop: (b, o) => control("0", [P(1, [0]), P(2, [0]), P(3, [0]), END], o),
+  climate_start: (b, o) => control("6", [P(19, [2]), P(20, [tempIdx(b.temp)]), END], o),
+  climate_stop: (b, o) => control("6", [P(19, [0]), P(22, [0]), END], o),
+  defrost: (b, o) => control("6", [P(19, [5]), P(20, [8]), P(22, [1]), END], o),
+  seat_heat: (b, o) => {
     const level = Math.min(3, Math.max(0, Number(b.level) || 0));
-    return control("5", [P(b.side === "right" ? 18 : 17, [level]), END])();
+    return control("5", [P(b.side === "right" ? 18 : 17, [level]), END], o);
   },
-  steering_heat: (b) => control("8", [P(24, [b.on ? 1 : 0]), END])(),
-  rear_defrost: (b) => control("32", [P(23, [b.on ? 1 : 0]), END])(),
-  windows: (b) => {
+  steering_heat: (b, o) => control("8", [P(24, [b.on ? 1 : 0]), END], o),
+  rear_defrost: (b, o) => control("32", [P(23, [b.on ? 1 : 0]), END], o),
+  windows: (b, o) => {
+    // MG S6 kan kun styre alle fire ruder samlet (0 luk, 1 udluft, 2 åbn)
     const action = { close: 0, vent: 1, open: 2 }[b.action];
-    if (action === undefined) throw new MgError("Ukendt vindueshandling", 400);
-    return control("3", [P(8, [0]), P(9, [1]), P(10, [1]), P(11, [1]), P(12, [1]), P(13, [action])])();
+    if (action === undefined) throw new AppError("Ukendt vindueshandling", 400);
+    return control("3", [P(8, [0]), P(9, [1]), P(10, [1]), P(11, [1]), P(12, [1]), P(13, [action])], o);
   },
-  charge_start: () => chargeControl(1)(),
-  charge_stop: () => chargeControl(2)(),
-  charge_limit: (b) => {
+  battery_heat: (b, o) =>
+    callWithEventId("POST", "/vehicle/charging/ptcHeat", { json: { ptcHeatReq: b.on ? 1 : 2, vin: session.vinHash }, ...o }),
+  charge_start: (b, o) =>
+    callWithEventId("POST", "/vehicle/charging/control", {
+      json: { chrgCtrlReq: 1, tboxEleccLckCtrlReq: 0, tboxV2XReq: 0, vin: session.vinHash },
+      ...o,
+    }),
+  charge_stop: (b, o) =>
+    callWithEventId("POST", "/vehicle/charging/control", {
+      json: { chrgCtrlReq: 2, tboxEleccLckCtrlReq: 0, tboxV2XReq: 0, vin: session.vinHash },
+      ...o,
+    }),
+  charge_limit: (b, o) => {
     const code = TARGET_CODE[b.percent];
-    if (!code) throw new MgError("Ladegrænse skal være 40, 50, 60, 70, 80, 90 eller 100", 400);
+    if (!code) throw new AppError("Ladegrænse skal være 40, 50, 60, 70, 80, 90 eller 100", 400);
     return callWithEventId("POST", "/vehicle/charging/setting", {
       json: { altngChrgCrntReq: 0, onBdChrgTrgtSOCReq: code, tboxV2XSpSOCReq: 0, vin: session.vinHash },
+      ...o,
     });
   },
 };
 
-// ---------- HTTP ----------
+// "Klar til afgang": kører de valgte trin efter hinanden. Fejl i ét trin stopper ikke resten.
+async function runDeparture(profile) {
+  const p = { ...DEFAULT_SETTINGS.depart, ...(profile || {}) };
+  const fast = { maxPolls: 4, delayMs: 2000 };
+  const steps = [];
+  if (p.frontDefrost) steps.push(["defrost", {}]);
+  else steps.push(["climate_start", { temp: p.temp }]);
+  if (p.seatLeft > 0) steps.push(["seat_heat", { side: "left", level: p.seatLeft }]);
+  if (p.seatRight > 0) steps.push(["seat_heat", { side: "right", level: p.seatRight }]);
+  if (p.steering) steps.push(["steering_heat", { on: true }]);
+  if (p.rearDefrost) steps.push(["rear_defrost", { on: true }]);
+  if (p.batteryHeat) steps.push(["battery_heat", { on: true }]);
+  const results = [];
+  for (const [cmd, body] of steps) {
+    try {
+      const r = await COMMANDS[cmd](body, fast);
+      results.push({ cmd, ok: !r?.failureType });
+    } catch (e) {
+      // Et timeout betyder ofte bare, at bilen ikke nåede at bekræfte i tide
+      results.push({ cmd, ok: e.status === 504 ? null : false, error: e.message });
+    }
+  }
+  return results;
+}
+
+// =====================================================================
+// Tid (dansk tid uanset Cloudflares UTC)
+// =====================================================================
+function localParts(ms) {
+  const f = new Intl.DateTimeFormat("en-GB", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23",
+  }).formatToParts(new Date(ms));
+  const g = (t) => f.find((x) => x.type === t)?.value;
+  const wd = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[g("weekday")];
+  return { y: +g("year"), m: +g("month"), d: +g("day"), h: +g("hour"), min: +g("minute"), wd, date: `${g("year")}-${g("month")}-${g("day")}` };
+}
+// Dansk lokal tid -> epoch ms
+function localToUtc(y, m, d, h = 0, min = 0) {
+  const guess = Date.UTC(y, m - 1, d, h, min);
+  const p = localParts(guess);
+  const asIfUtc = Date.UTC(p.y, p.m - 1, p.d, p.h, p.min);
+  return guess - (asIfUtc - guess);
+}
+
+// =====================================================================
+// Lager (KV)
+// =====================================================================
+const DEFAULT_SETTINGS = {
+  depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false },
+  schedules: [], // { id, time: "06:45", days: [1..7], enabled }
+  area: "DK1",
+  gln: "",
+  supplierOre: 0,
+  capKwh: 0,
+  kw: 11,
+  homeLimit: 80,
+  smart: { enabled: true, defaultHours: 12 },
+};
+
+async function kvGet(env, key, fallback) {
+  if (!env.DATA) return fallback;
+  try {
+    return (await env.DATA.get(key, "json")) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+async function kvPut(env, key, value) {
+  if (env.DATA) await env.DATA.put(key, JSON.stringify(value));
+}
+async function getSettings(env) {
+  const s = await kvGet(env, "settings", {});
+  return { ...DEFAULT_SETTINGS, ...s, depart: { ...DEFAULT_SETTINGS.depart, ...(s.depart || {}) }, smart: { ...DEFAULT_SETTINGS.smart, ...(s.smart || {}) } };
+}
+function emptyDb() {
+  return { last: null, trip: null, trips: [], session: null, sessions: [], months: {}, fired: {}, prices: null, easee: null, log: [] };
+}
+
+// =====================================================================
+// Elpriser (elpriser.org) -> liste af timer {t, end, price}
+// =====================================================================
+async function getPrices(env, settings, db) {
+  const mode = /^\d{13}$/.test(settings.gln || "") ? "net_inkl_alt" : "inkl_alt";
+  const key = `${settings.area}|${mode}|${settings.gln}`;
+  if (db.prices && db.prices.key === key && Date.now() - db.prices.at < 3 * 3600e3) return db.prices.hours;
+  const q = new URLSearchParams({ area: settings.area || "DK1", mode });
+  if (mode === "net_inkl_alt") q.set("gln", settings.gln);
+  const res = await fetch("https://elpriser.org/api/forecast?" + q);
+  if (!res.ok) return db.prices?.hours || [];
+  const j = await res.json();
+  const add = ((Number(settings.supplierOre) || 0) / 100) * 1.25;
+  const hours = [];
+  for (const d of j.days || []) {
+    const [y, m, dd] = d.date.split("-").map(Number);
+    for (const p of d.prices || []) {
+      if (p.price == null) continue;
+      const t = localToUtc(y, m, dd, p.hour);
+      hours.push({ t, end: t + 3600e3, price: Math.round((p.price + add) * 10000) / 10000, fc: d.type === "forecast" });
+    }
+  }
+  db.prices = { key, at: Date.now(), hours };
+  return hours;
+}
+const priceAt = (hours, ms) => hours.find((h) => ms >= h.t && ms < h.end)?.price ?? null;
+
+// =====================================================================
+// Smart ladeplan
+// =====================================================================
+function buildPlan({ now, deadline, needKwh, kw, hours }) {
+  const usable = hours.filter((h) => h.end > now && h.t < deadline).map((h) => {
+    const start = Math.max(h.t, Math.ceil(now / QUARTER) * QUARTER);
+    const end = Math.min(h.end, deadline);
+    return { ...h, start, end, len: Math.max(0, end - start) / 3600e3 };
+  }).filter((h) => h.len > 0);
+  let needH = needKwh / kw;
+  const sorted = [...usable].sort((a, b) => a.price - b.price || a.start - b.start);
+  const picks = [];
+  for (const h of sorted) {
+    if (needH <= 0.001) break;
+    let use = Math.min(h.len, needH);
+    use = Math.max(0.25, Math.ceil(use * 4) / 4); // hele kvarterer, min. et kvarter
+    use = Math.min(use, h.len);
+    picks.push({ start: h.start, end: h.start + use * 3600e3, price: h.price });
+    needH -= use;
+  }
+  picks.sort((a, b) => a.start - b.start);
+  const slots = [];
+  for (const p of picks) {
+    const last = slots[slots.length - 1];
+    const kwh = ((p.end - p.start) / 3600e3) * kw;
+    if (last && last.end === p.start) {
+      last.end = p.end;
+      last.kwh += kwh;
+      last.cost += kwh * p.price;
+    } else slots.push({ start: p.start, end: p.end, kwh, cost: kwh * p.price });
+  }
+  const avg = usable.length ? usable.reduce((a, b) => a + b.price, 0) / usable.length : null;
+  return { slots, short: needH > 0.01, estCost: slots.reduce((a, s) => a + s.cost, 0), avgPrice: avg };
+}
+
+async function recomputePlan(env, plan, settings, db, status) {
+  if (!plan || plan.mode !== "smart") return plan;
+  const hours = await getPrices(env, settings, db);
+  const soc = status?.soc ?? plan.soc;
+  const target = status?.targetSoc || Number(settings.homeLimit) || 80;
+  const cap = Number(settings.capKwh) || 0;
+  const kw = Number(settings.kw) || 11;
+  const now = Date.now();
+  if (!cap || soc == null || !hours.length) {
+    return { ...plan, slots: [], note: !cap ? "Mangler batteristørrelse i indstillinger" : "Mangler batteri-% eller elpriser", soc, target };
+  }
+  const needKwh = Math.max(0, ((target - soc) / 100) * cap);
+  const built = buildPlan({ now, deadline: plan.deadline, needKwh, kw, hours });
+  return { ...plan, ...built, soc, target, needKwh, computedAt: now, note: null };
+}
+
+// =====================================================================
+// Easee
+// =====================================================================
+const OPMODE = { 0: "offline", 1: "frakoblet", 2: "venter på start", 3: "lader", 4: "færdig", 5: "fejl", 6: "klar (pause)", 7: "venter på godkendelse", 8: "afslutter" };
+const CONNECTED = [2, 3, 4, 6, 7];
+
+async function easeeAuth(env, db) {
+  if (!env.EASEE_USER || !env.EASEE_PASS) return null;
+  const tok = db.easeeToken;
+  if (tok && tok.expires > Date.now() + 60e3) return tok;
+  let res;
+  if (tok?.refreshToken) {
+    res = await fetch(`${EASEE}/api/accounts/refresh_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ accessToken: tok.accessToken, refreshToken: tok.refreshToken }),
+    });
+  }
+  if (!res || !res.ok) {
+    res = await fetch(`${EASEE}/api/accounts/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ userName: env.EASEE_USER, password: env.EASEE_PASS }),
+    });
+  }
+  if (!res.ok) throw new AppError(`Easee-login fejlede (HTTP ${res.status}). Tjek EASEE_USER og EASEE_PASS.`, 401);
+  const j = await res.json();
+  db.easeeToken = { accessToken: j.accessToken, refreshToken: j.refreshToken, expires: Date.now() + (Number(j.expiresIn) || 3600) * 1000, chargerId: tok?.chargerId };
+  return db.easeeToken;
+}
+
+async function easee(env, db, method, path, body) {
+  const tok = await easeeAuth(env, db);
+  if (!tok) return null;
+  const res = await fetch(EASEE + path, {
+    method,
+    headers: { Authorization: `Bearer ${tok.accessToken}`, Accept: "application/json", ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) {
+    db.easeeToken = null;
+    throw new AppError("Easee afviste adgangen", 401);
+  }
+  if (!res.ok) throw new AppError(`Easee svarede ${res.status} på ${path}`, 502);
+  const text = await res.text();
+  return text ? JSON.parse(text) : {};
+}
+
+async function easeeState(env, db) {
+  if (!env.EASEE_USER) return null;
+  await easeeAuth(env, db);
+  if (!db.easeeToken.chargerId) {
+    const chargers = await easee(env, db, "GET", "/api/chargers");
+    if (!chargers?.length) throw new AppError("Fandt ingen Easee-lader på kontoen", 404);
+    db.easeeToken.chargerId = chargers[0].id;
+    db.easeeName = chargers[0].name;
+  }
+  const s = await easee(env, db, "GET", `/api/chargers/${db.easeeToken.chargerId}/state`);
+  return {
+    id: db.easeeToken.chargerId,
+    name: db.easeeName || null,
+    opMode: s.chargerOpMode,
+    opText: OPMODE[s.chargerOpMode] || `ukendt (${s.chargerOpMode})`,
+    connected: CONNECTED.includes(s.chargerOpMode),
+    powerKw: Math.round((s.totalPower || 0) * 100) / 100,
+    sessionKwh: Math.round((s.sessionEnergy || 0) * 100) / 100,
+    lifetimeKwh: s.lifetimeEnergy ?? null,
+    at: Date.now(),
+  };
+}
+
+async function easeeCommand(env, db, cmd) {
+  const id = db.easeeToken?.chargerId;
+  if (!id) return;
+  await easee(env, db, "POST", `/api/chargers/${id}/commands/${cmd}`);
+  db.lastEaseeCmd = { cmd, at: Date.now() };
+}
+
+// Får laderen til at følge planen. Returnerer hvad der blev gjort.
+async function steerCharger(env, db, plan, es) {
+  if (!es || !es.connected || !plan) return null;
+  const now = Date.now();
+  let want;
+  if (plan.mode === "now") want = true;
+  else if (plan.mode === "off") return null; // Easee bestemmer selv
+  else if (plan.mode === "smart") {
+    if (plan.done) return null;
+    if (!plan.slots?.length) return null; // ingen plan endnu: lad Easee være
+    want = plan.slots.some((s) => now >= s.start - 60e3 && now < s.end);
+    // Sikkerhed: er der ikke tid nok tilbage til at nå målet, så lad
+    if (plan.short) want = true;
+  }
+  if (want === undefined) return null;
+  // Undgå at sende samme kommando igen inden for 10 minutter
+  const recent = db.lastEaseeCmd && now - db.lastEaseeCmd.at < 10 * 60e3 ? db.lastEaseeCmd.cmd : null;
+  if (want && es.opMode !== 3) {
+    const cmd = es.opMode === 2 ? "start_charging" : "resume_charging";
+    if (recent !== cmd) await easeeCommand(env, db, cmd);
+    return cmd;
+  }
+  if (!want && es.opMode === 3) {
+    if (recent !== "pause_charging") await easeeCommand(env, db, "pause_charging");
+    return "pause_charging";
+  }
+  return null;
+}
+
+// =====================================================================
+// Kvarterskørsel: planlagt klima, turlog, energi og smart opladning
+// =====================================================================
+async function tick(env, { manual = false } = {}) {
+  const now = Date.now();
+  const settings = await getSettings(env);
+  const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  let plan = await kvGet(env, "plan", null);
+  const report = { at: now, actions: [] };
+  const lp = localParts(now);
+
+  // 1) Planlagt "Klar til afgang"
+  for (const s of settings.schedules || []) {
+    if (!s.enabled || !s.time || !(s.days || []).includes(lp.wd)) continue;
+    const [hh, mm] = s.time.split(":").map(Number);
+    const due = localToUtc(lp.y, lp.m, lp.d, hh, mm);
+    const firedKey = `${s.id}`;
+    if (now >= due - 2 * 60e3 && now - due < 20 * 60e3 && db.fired[firedKey] !== lp.date) {
+      db.fired[firedKey] = lp.date;
+      try {
+        await ensureSession(env);
+        const r = await runDeparture(settings.depart);
+        report.actions.push({ schedule: s.id, results: r });
+        db.lastDepart = { at: now, by: "plan", time: s.time, results: r };
+      } catch (e) {
+        db.lastDepart = { at: now, by: "plan", time: s.time, error: e.message };
+      }
+    }
+  }
+
+  // 2) Bilstatus fra MG's cache (vækker ikke bilen) -> turlog
+  let status = null;
+  try {
+    status = await withSession(env, async () => summarize(await getCachedStatus()));
+  } catch (e) {
+    report.mgError = e.message;
+  }
+  if (status && status.mileageKm != null) {
+    const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
+    if (status.interiorTemp != null) db.lastInterior = { c: status.interiorTemp, t: status.statusTime || now };
+    const last = db.last;
+    if (last && status.mileageKm > last.km + 0.05) {
+      // Bilen har kørt siden sidst: start eller forlæng en tur
+      if (!db.trip) db.trip = { start: last.st || last.t, km0: last.km, soc0: last.soc };
+      db.trip.end = status.statusTime || now;
+      db.trip.km1 = status.mileageKm;
+      db.trip.soc1 = status.soc;
+      db.trip.idle = 0;
+    } else if (db.trip) {
+      db.trip.idle = (db.trip.idle || 0) + 1;
+      if (db.trip.idle >= 2) {
+        const km = Math.round((db.trip.km1 - db.trip.km0) * 10) / 10;
+        const used = db.trip.soc0 != null && db.trip.soc1 != null ? db.trip.soc0 - db.trip.soc1 : null;
+        const cap = Number(settings.capKwh) || 0;
+        const kwh = used != null && cap ? Math.round(((used / 100) * cap) * 10) / 10 : null;
+        if (km >= 0.3) {
+          db.trips.unshift({
+            start: db.trip.start, end: db.trip.end, km, socStart: db.trip.soc0, socEnd: db.trip.soc1,
+            usedPct: used != null ? Math.round(used * 10) / 10 : null, kwh,
+            kwhPer100: kwh != null && km > 1 && kwh > 0 ? Math.round((kwh / km) * 1000) / 10 : null,
+          });
+          db.trips = db.trips.slice(0, 60);
+        }
+        db.trip = null;
+      }
+    }
+    db.last = snap;
+    db.log.push({ t: now, km: status.mileageKm, soc: status.soc });
+    db.log = db.log.filter((x) => now - x.t < 3 * 86400e3);
+  }
+
+  // 3) Easee: energi, pris og smart styring
+  let es = null;
+  try {
+    es = await easeeState(env, db);
+  } catch (e) {
+    report.easeeError = e.message;
+    db.easeeError = { at: now, msg: e.message };
+  }
+  if (es) {
+    db.easeeError = null;
+    const hours = await getPrices(env, settings, db).catch(() => db.prices?.hours || []);
+    const prev = db.easee;
+    // Energi siden sidste kvarter, prissat med kvarterets pris
+    if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null) {
+      const delta = Math.max(0, es.lifetimeKwh - prev.lifetimeKwh);
+      if (delta > 0.01 && delta < 50) {
+        const mid = prev.at + (now - prev.at) / 2;
+        const price = priceAt(hours, mid);
+        if (!db.session) db.session = { start: prev.at, kwh: 0, cost: 0, socStart: status?.soc ?? null, unpriced: 0 };
+        db.session.kwh += delta;
+        if (price != null) db.session.cost += delta * price;
+        else db.session.unpriced += delta;
+        db.session.last = now;
+        const mk = localParts(mid).date.slice(0, 7);
+        const mon = (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 });
+        mon.kwh += delta;
+        if (price != null) mon.cost += delta * price;
+      }
+    }
+    // Bil koblet til: lav en plan
+    const justConnected = es.connected && (!prev || !prev.connected);
+    if (justConnected) {
+      const hoursChoice = settings.smart.defaultHours || 12;
+      plan = settings.smart.enabled
+        ? { mode: "smart", hours: hoursChoice, connectedAt: now, deadline: now + hoursChoice * 3600e3, chosenBy: "standard" }
+        : { mode: "off", connectedAt: now };
+    }
+    if (plan && es.connected && plan.mode === "smart" && !plan.done) {
+      const age = plan.computedAt ? now - plan.computedAt : Infinity;
+      if (justConnected || age > 55 * 60e3) plan = await recomputePlan(env, plan, settings, db, status);
+      if (es.opMode === 4 || (status?.soc != null && plan.target && status.soc >= plan.target)) plan.done = true;
+    }
+    // Bil koblet fra: afslut opladning
+    if (!es.connected && prev?.connected) {
+      if (db.session && db.session.kwh > 0.05) {
+        const s = db.session;
+        db.sessions.unshift({
+          start: s.start, end: s.last || now, kwh: Math.round(s.kwh * 100) / 100, cost: Math.round(s.cost * 100) / 100,
+          avg: s.kwh - s.unpriced > 0 ? Math.round((s.cost / (s.kwh - s.unpriced)) * 100) / 100 : null,
+          socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null,
+        });
+        db.sessions = db.sessions.slice(0, 120);
+        const mk = localParts(s.start).date.slice(0, 7);
+        (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 }).sessions += 1;
+      }
+      db.session = null;
+      plan = null;
+    }
+    try {
+      const did = await steerCharger(env, db, plan, es);
+      if (did) report.actions.push({ easee: did });
+    } catch (e) {
+      report.easeeError = e.message;
+    }
+    db.easee = es;
+  }
+
+  db.lastTick = report;
+  await kvPut(env, "db", db);
+  await kvPut(env, "plan", plan);
+  return { report, status, es, plan, db, settings };
+}
+
+// =====================================================================
+// HTTP
+// =====================================================================
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -314,12 +753,32 @@ const CORS = {
   "Cache-Control": "no-store",
 };
 const json = (obj, status = 200) =>
-  new Response(JSON.stringify(obj, null, 2), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
 
 function authorized(request, url, env) {
   const key = request.headers.get("x-access-key") || (request.method === "GET" ? url.searchParams.get("key") : null);
   return Boolean(env.ACCESS_KEY) && key === env.ACCESS_KEY;
 }
+
+function publicData(db, plan, settings, env) {
+  return {
+    features: { storage: Boolean(env.DATA), easee: Boolean(env.EASEE_USER && env.EASEE_PASS) },
+    settings,
+    plan,
+    easee: db.easee,
+    easeeError: db.easeeError || null,
+    session: db.session ? { ...db.session, kwh: Math.round(db.session.kwh * 100) / 100, cost: Math.round(db.session.cost * 100) / 100 } : null,
+    sessions: db.sessions.slice(0, 40),
+    months: db.months,
+    trips: db.trips.slice(0, 30),
+    tripOpen: db.trip,
+    lastInterior: db.lastInterior || null,
+    lastDepart: db.lastDepart || null,
+    lastTick: db.lastTick || null,
+  };
+}
+
+const SETTING_KEYS = ["depart", "schedules", "area", "gln", "supplierOre", "capKwh", "kw", "homeLimit", "smart"];
 
 export default {
   async fetch(request, env) {
@@ -327,60 +786,120 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
     if (!authorized(request, url, env)) return json({ ok: false, error: "Forkert eller manglende adgangsnøgle" }, 401);
     if (!env.MG_USER || !env.MG_PASS) return json({ ok: false, error: "MG_USER og MG_PASS mangler som secrets" }, 500);
+    const route = url.pathname.replace(/\/+$/, "") || "/";
+    const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
 
     try {
-      const route = url.pathname.replace(/\/+$/, "") || "/";
-
       if (route === "/api/status" || route === "/") {
-        const cache = await withSession(env, async () =>
-          check(
-            await apiCall("GET", "/vehicle/status/cache", {
-              params: { vin: session.vinHash, vehStatusReqType: "2" },
-              token: session.token,
-            }),
-            "Status"
-          )
-        );
-        return json({ ok: true, source: "cache", status: summarize(cache) });
+        const status = await withSession(env, async () => summarize(await getCachedStatus()));
+        return json({ ok: true, source: "cache", status });
       }
 
       if (route === "/api/refresh" && request.method === "POST") {
-        const merged = await withSession(env, async () => {
-          const status = await callWithEventId("GET", "/vehicle/status", {
-            params: { vin: session.vinHash, vehStatusReqType: "2" },
-          });
-          const mgmt = await callWithEventId("GET", "/vehicle/charging/mgmtData", { params: { vin: session.vinHash } });
-          return { ...status, chrgMgmtData: mgmt?.chrgMgmtData };
+        const status = await withSession(env, async () => {
+          const st = await callWithEventId("GET", "/vehicle/status", { params: { vin: session.vinHash, vehStatusReqType: "2" } });
+          const mgmt = await callWithEventId("GET", "/vehicle/charging/mgmtData", { params: { vin: session.vinHash } }).catch(() => null);
+          return summarize({ ...st, chrgMgmtData: mgmt?.chrgMgmtData });
         });
-        return json({ ok: true, source: "live", status: summarize(merged) });
+        if (status.interiorTemp != null && env.DATA) {
+          const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+          db.lastInterior = { c: status.interiorTemp, t: status.statusTime || Date.now() };
+          await kvPut(env, "db", db);
+        }
+        return json({ ok: true, source: "live", status });
       }
 
       if (route === "/api/command" && request.method === "POST") {
-        const body = await request.json().catch(() => ({}));
         const fn = COMMANDS[body.cmd];
         if (!fn) return json({ ok: false, error: `Ukendt kommando: ${body.cmd}` }, 400);
-        const result = await withSession(env, () => fn(body));
-        const failure = result?.failureType;
-        if (failure) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${failure})` }, 502);
+        const result = await withSession(env, () => fn(body, {}));
+        if (result?.failureType) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${result.failureType})` }, 502);
         return json({ ok: true, cmd: body.cmd });
       }
 
+      if (route === "/api/depart" && request.method === "POST") {
+        const settings = await getSettings(env);
+        const profile = { ...settings.depart, ...(body.profile || {}) };
+        const results = await withSession(env, () => runDeparture(profile));
+        if (env.DATA) {
+          const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+          db.lastDepart = { at: Date.now(), by: "app", results };
+          await kvPut(env, "db", db);
+        }
+        const failed = results.filter((r) => r.ok === false);
+        return json({ ok: failed.length < results.length, results });
+      }
+
+      if (route === "/api/data") {
+        const settings = await getSettings(env);
+        const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+        const plan = await kvGet(env, "plan", null);
+        // Frisk Easee-status, når appen spørger (ellers højst 15 min gammel)
+        if (url.searchParams.get("live") === "1" && env.EASEE_USER) {
+          try {
+            db.easee = await easeeState(env, db);
+          } catch (e) {
+            db.easeeError = { at: Date.now(), msg: e.message };
+          }
+        }
+        return json({ ok: true, ...publicData(db, plan, settings, env) });
+      }
+
+      if (route === "/api/settings" && request.method === "POST") {
+        if (!env.DATA) return json({ ok: false, error: "Lageret (KV-binding DATA) er ikke sat op i Cloudflare endnu" }, 400);
+        const current = await getSettings(env);
+        const next = { ...current };
+        for (const k of SETTING_KEYS) if (k in body) next[k] = typeof body[k] === "object" && !Array.isArray(body[k]) && body[k] ? { ...current[k], ...body[k] } : body[k];
+        await kvPut(env, "settings", next);
+        return json({ ok: true, settings: next });
+      }
+
+      if (route === "/api/plan" && request.method === "POST") {
+        if (!env.DATA) return json({ ok: false, error: "Lageret (KV-binding DATA) er ikke sat op i Cloudflare endnu" }, 400);
+        const settings = await getSettings(env);
+        const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+        let plan;
+        const now = Date.now();
+        if (body.mode === "now") plan = { mode: "now", connectedAt: now, chosenBy: "app" };
+        else if (body.mode === "off") plan = { mode: "off", connectedAt: now, chosenBy: "app" };
+        else {
+          const h = [6, 12, 18, 24].includes(Number(body.hours)) ? Number(body.hours) : settings.smart.defaultHours;
+          plan = { mode: "smart", hours: h, connectedAt: now, deadline: now + h * 3600e3, chosenBy: "app" };
+          let status = null;
+          try { status = await withSession(env, async () => summarize(await getCachedStatus())); } catch {}
+          plan = await recomputePlan(env, plan, settings, db, status);
+        }
+        let es = null;
+        try {
+          es = await easeeState(env, db);
+          await steerCharger(env, db, plan, es);
+          db.easee = es;
+        } catch (e) {
+          db.easeeError = { at: now, msg: e.message };
+        }
+        await kvPut(env, "plan", plan);
+        await kvPut(env, "db", db);
+        return json({ ok: true, plan, easee: es });
+      }
+
+      if (route === "/api/tick" && request.method === "POST") {
+        const r = await tick(env, { manual: true });
+        return json({ ok: true, report: r.report });
+      }
+
       if (route === "/api/raw") {
-        const cache = await withSession(env, async () =>
-          check(
-            await apiCall("GET", "/vehicle/status/cache", {
-              params: { vin: session.vinHash, vehStatusReqType: "2" },
-              token: session.token,
-            }),
-            "Status"
-          )
-        );
-        return json({ ok: true, car: session.car, raw: cache });
+        const raw = await withSession(env, getCachedStatus);
+        return json({ ok: true, car: session.car, raw });
       }
 
       return json({ ok: false, error: "Ukendt adresse" }, 404);
     } catch (e) {
       return json({ ok: false, error: String(e.message || e) }, e.status && e.status >= 400 ? e.status : 502);
     }
+  },
+
+  async scheduled(event, env, ctx) {
+    if (!env.DATA || !env.MG_USER) return;
+    ctx.waitUntil(tick(env).catch((e) => console.log("tick fejl:", e.message)));
   },
 };

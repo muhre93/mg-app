@@ -16,6 +16,9 @@ Regler:
 - Én primærknap pr. skærm.
 - Touch-mål mindst 44px, primære knapper 48px.
 - Fejl og advarsler som banner øverst, kommando-svar som toast nederst ("Sendt til bilen…" → "Udført").
-- Prognose-priser vises stribet, så de aldrig forveksles med rigtige priser.
+- Elpriser: grøn (billigste tredjedel), gul (middel), rød (dyreste tredjedel) i forhold til samme dag; #34D399 / #FBBF24 / #F87171.
+- Prognose-priser vises blegere, så de aldrig forveksles med rigtige priser.
+- Bevægelse: bløde overgange (cubic-bezier(.22,1,.36,1)), fjedrende små elementer, tal der tæller op, bil set oppefra med døre/ruder der bevæger sig.
+- Paneler glider op nedefra og kan trækkes ned for at lukke.
 - Ingen tabeller – mikrokort og fliser.
 - Respektér prefers-reduced-motion.

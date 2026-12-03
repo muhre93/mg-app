@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#09090B">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MG">
 <title>MG</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
@@ -15,118 +16,221 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
 <style>
+@property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
 :root{
   --bg:#09090B; --card:#18181B; --card2:#1F1F23; --line:#27272A; --text:#F4F4F5; --muted:#A1A1AA; --dim:#71717A;
-  --accent:#3D8BFF; --accent-2:#6FA8FF; --pearl:#DCE9FF; --accent-ink:#06142B;
+  --accent:#3D8BFF; --accent-2:#6FA8FF; --pearl:#DCE9FF; --accent-bg:#0E1A2E; --accent-line:#1E3A66;
   --ok:#34D399; --warn:#FBBF24; --bad:#F87171;
+  --green:#34D399; --yellow:#FBBF24; --red:#F87171;
   --r:14px; --r-sm:10px;
   --sheen:linear-gradient(120deg,#2F7BF5 0%,#3D8BFF 40%,#6FA8FF 72%,#CFE0FF 100%);
   --mono:'JetBrains Mono',ui-monospace,monospace;
   --safe-b:env(safe-area-inset-bottom,0px);
+  --ease:cubic-bezier(.22,1,.36,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;font-size:16px}
-body{min-height:100dvh;padding-bottom:calc(84px + var(--safe-b))}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
+body{min-height:100dvh;padding-bottom:calc(88px + var(--safe-b));overflow-x:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .wrap{max-width:520px;margin:0 auto;padding:16px 16px 8px}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .top .t1{font-size:15px;font-weight:500}
-.top .t2{font-size:12px;color:var(--muted)}
-.iconbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);font-size:20px;color:var(--muted)}
-.iconbtn:active{transform:scale(.96)}
+.top .t2{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);display:inline-block}
+.dot.live{background:var(--ok);box-shadow:0 0 0 0 rgba(52,211,153,.6);animation:ping 2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(52,211,153,.5)}70%{box-shadow:0 0 0 7px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{min-width:0}
+.spread{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.iconbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--card);border:1px solid var(--line);font-size:20px;color:var(--muted);transition:transform .15s var(--ease),background .2s}
+.iconbtn:active{transform:scale(.92)}
 .iconbtn.spin i{animation:spin 1s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.grid2>*,.grid3>*,.grid4>*{min-width:0}
 .stack{display:flex;flex-direction:column;gap:10px}
 .lbl{font-size:12px;color:var(--muted)}
 .val{font-size:17px;font-weight:500;margin-top:2px}
-.sub{font-size:13px;color:var(--muted)}
-.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;min-height:66px}
+.sub{font-size:13px;color:var(--muted);line-height:1.45}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px;min-height:70px;text-align:left;width:100%;position:relative;transition:transform .15s var(--ease),border-color .3s}
+button.tile:active{transform:scale(.97)}
+button.tile::after{content:"\ea61";font-family:'tabler-icons';position:absolute;right:10px;top:10px;color:var(--dim);font-size:16px}
 .tile.warn{border-color:#6b4f12}
 .tile.warn .val{color:var(--warn)}
-.ringwrap{display:flex;justify-content:center;padding:6px 0 14px}
-.ring{--p:0;width:210px;height:210px;border-radius:50%;position:relative;
+.tile .small{font-size:12px;color:var(--dim);margin-top:2px}
+.ringwrap{display:flex;justify-content:center;padding:6px 0 16px}
+.ring{width:212px;height:212px;border-radius:50%;position:relative;transition:--p 1.4s var(--ease);
   background:conic-gradient(from -90deg,#2F7BF5 0deg,#3D8BFF calc(var(--p)*1.8deg),#7DB1FF calc(var(--p)*3deg),var(--pearl) calc(var(--p)*3.6deg),#1A2334 calc(var(--p)*3.6deg) 360deg);
-  display:grid;place-items:center;transition:--p .8s}
+  display:grid;place-items:center}
 .ring::before{content:"";position:absolute;inset:14px;border-radius:50%;background:var(--bg)}
+.ring.charging{animation:breathe 2.6s ease-in-out infinite}
+@keyframes breathe{50%{filter:drop-shadow(0 0 14px rgba(61,139,255,.45))}}
 .ring .in{position:relative;text-align:center}
-.ring .pct{font-family:var(--mono);font-size:52px;font-weight:500;line-height:1;letter-spacing:-1px}
+.ring .pct{font-family:var(--mono);font-size:54px;font-weight:500;line-height:1;letter-spacing:-1px}
 .ring .pct small{font-size:22px;color:var(--muted)}
 .ring .km{font-size:15px;color:var(--muted);margin-top:6px}
 .ring .chg{font-size:12px;color:var(--accent-2);margin-top:6px;display:none}
 .ring.charging .chg{display:block}
-.btn{min-height:48px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:500;padding:0 12px;width:100%}
+.btn{min-height:48px;border-radius:var(--r);background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;font-weight:500;padding:0 12px;width:100%;transition:transform .15s var(--ease),background .25s,border-color .25s,color .25s;position:relative;overflow:hidden}
 .btn i{font-size:20px}
-.btn:active{transform:scale(.98)}
-.btn.primary{background:var(--sheen);border-color:transparent;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25)}
-.btn.ghost{background:transparent}
+.btn:active{transform:scale(.96)}
+.btn.primary{background:var(--sheen);background-size:160% 100%;border-color:transparent;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25);transition:transform .15s var(--ease),background-position .8s var(--ease)}
+.btn.primary:hover{background-position:100% 0}
+.btn.primary::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.28) 50%,transparent 65%);transform:translateX(-120%);animation:shine 5s ease-in-out infinite 1.5s}
+@keyframes shine{0%,70%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+.btn.big{min-height:56px;font-size:16px}
 .btn.sm{min-height:44px;font-size:14px}
-.btn.on{border-color:var(--accent);color:var(--accent-2);background:#0E1A2E}
-.btn.col{flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-height:70px}
+.btn.on{border-color:var(--accent);color:var(--accent-2);background:var(--accent-bg)}
+.btn.col{flex-direction:column;gap:4px;font-size:12px;color:var(--muted);min-height:72px}
 .btn.col i{font-size:22px;color:var(--text)}
+.btn.busy{pointer-events:none;opacity:.7}
 .seg{display:flex;gap:6px}
-.seg .btn{min-height:44px;font-family:var(--mono)}
-.section-t{font-size:13px;color:var(--muted);margin:18px 2px 8px;display:flex;justify-content:space-between;align-items:center}
-.banner{display:flex;gap:10px;align-items:flex-start;background:#241B05;border:1px solid #6b4f12;border-radius:var(--r);padding:12px;margin-bottom:12px;font-size:14px}
+.seg .btn{min-height:44px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{min-height:40px;min-width:44px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;transition:all .2s var(--ease)}
+.chip.on{background:var(--accent-bg);border-color:var(--accent);color:var(--accent-2)}
+.section-t{font-size:13px;color:var(--muted);margin:20px 2px 8px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.banner{display:flex;gap:10px;align-items:flex-start;background:#241B05;border:1px solid #6b4f12;border-radius:var(--r);padding:12px;margin-bottom:12px;font-size:14px;animation:drop .4s var(--ease)}
+@keyframes drop{from{opacity:0;transform:translateY(-8px)}}
 .banner i{color:var(--warn);font-size:20px}
 .banner.err{background:#2A1010;border-color:#7f1d1d}
 .banner.err i{color:var(--bad)}
 .banner button{margin-left:auto;color:var(--muted);font-size:18px}
-.view{display:none;animation:fade .25s ease}
-.view.active{display:block}
-@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
-nav.dock{position:fixed;left:0;right:0;bottom:0;background:rgba(9,9,11,.92);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 8px calc(8px + var(--safe-b));display:flex;justify-content:center;z-index:20}
-nav.dock .in{display:flex;justify-content:space-around;max-width:520px;width:100%}
-nav.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--dim);min-width:64px;min-height:48px;justify-content:center}
-nav.dock button i{font-size:24px}
+.view{display:none}
+.view.active{display:block;animation:viewIn .38s var(--ease)}
+.view.active.from-left{animation-name:viewInL}
+@keyframes viewIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
+@keyframes viewInL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+.stagger>*{animation:rise .45s var(--ease) both;animation-delay:calc(var(--i,0)*40ms)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+nav.dock{position:fixed;left:0;right:0;bottom:0;background:rgba(9,9,11,.9);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 8px calc(8px + var(--safe-b));display:flex;justify-content:center;z-index:20}
+nav.dock .in{display:flex;justify-content:space-around;max-width:520px;width:100%;position:relative}
+nav.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--dim);min-width:64px;min-height:48px;justify-content:center;transition:color .25s;position:relative;z-index:1}
+nav.dock button i{font-size:24px;transition:transform .3s var(--spring)}
 nav.dock button.active{color:var(--accent-2)}
-.toast{position:fixed;left:50%;bottom:calc(96px + var(--safe-b));transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:#202024;border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:14px;display:flex;gap:10px;align-items:center;transition:.25s;z-index:40;max-width:90vw}
-.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+nav.dock button.active i{transform:translateY(-2px) scale(1.08)}
+nav.dock .pill-bg{position:absolute;left:0;top:4px;height:40px;width:56px;border-radius:14px;background:var(--accent-bg);transition:transform .4s var(--spring);z-index:0}
+.toast{position:fixed;left:50%;bottom:calc(98px + var(--safe-b));transform:translateX(-50%) translateY(24px) scale(.96);opacity:0;pointer-events:none;background:#202024;border:1px solid var(--line);border-radius:14px;padding:12px 16px;font-size:14px;display:flex;gap:10px;align-items:center;transition:all .35s var(--spring);z-index:60;max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}
 .toast.ok i{color:var(--ok)} .toast.bad i{color:var(--bad)} .toast.busy i{color:var(--accent-2);animation:spin 1s linear infinite}
-.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:none;align-items:flex-end;justify-content:center}
-.sheet-bg.open{display:flex}
-.sheet{background:#111113;border:1px solid var(--line);border-bottom:0;border-radius:20px 20px 0 0;width:100%;max-width:560px;max-height:90dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:18px 16px calc(20px + var(--safe-b))}
-.sheet h2{font-size:18px;font-weight:500;margin:0 0 4px}
+.sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,0);z-index:50;display:flex;align-items:flex-end;justify-content:center;pointer-events:none;transition:background .3s}
+.sheet-bg.open{background:rgba(0,0,0,.6);pointer-events:auto}
+.sheet{background:#111113;border:1px solid var(--line);border-bottom:0;border-radius:22px 22px 0 0;width:100%;max-width:560px;max-height:92dvh;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;padding:10px 16px calc(22px + var(--safe-b));transform:translateY(105%);transition:transform .45s var(--ease)}
+.sheet-bg:not(.open) .sheet{visibility:hidden;transition:transform .45s var(--ease),visibility 0s .45s}
+.sheet-bg.open .sheet{transform:none;visibility:visible}
+.sheet .grab{width:40px;height:5px;border-radius:3px;background:#3F3F46;margin:0 auto 12px}
+.sheet h2{font-size:18px;font-weight:500;margin:0}
+body.locked{overflow:hidden}
 .field{display:flex;flex-direction:column;gap:6px;margin-top:14px}
 .field label{font-size:13px;color:var(--muted)}
-.grid2>*,.row>*{min-width:0}
-body.locked{overflow:hidden;touch-action:none}
 .field input,.field select{width:100%;min-width:0;min-height:48px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:0 12px;font:inherit;font-size:16px}
+.field input[type=time]{font-family:var(--mono);font-size:28px;min-height:64px;text-align:center}
 .field .hint{font-size:12px;color:var(--dim)}
 .field .hint.ok{color:var(--ok)} .field .hint.bad{color:var(--bad)}
-.setupbox{background:#0E1A2E;border:1px solid #1E3A66;border-radius:var(--r);padding:12px;margin-top:12px}
-.row{display:flex;gap:10px;align-items:center}
-.bars{display:flex;align-items:flex-end;gap:2px;height:120px;margin-top:10px}
-.bars .b{flex:1;background:#2A2A30;border-radius:3px 3px 0 0;position:relative;min-height:3px}
-.bars .b.cheap{background:var(--accent)}
-.bars .b.now{outline:2px solid var(--pearl);outline-offset:1px}
+.setupbox{background:var(--accent-bg);border:1px solid var(--accent-line);border-radius:var(--r);padding:12px;margin-top:12px}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 2px;border-bottom:1px solid var(--line);width:100%;text-align:left}
+.toggle:last-child{border-bottom:0}
+.toggle .tl{display:flex;align-items:center;gap:10px;font-size:15px}
+.toggle .tl i{font-size:20px;color:var(--muted);width:22px;text-align:center}
+.toggle .tl small{display:block;font-size:12px;color:var(--dim)}
+.sw{width:48px;height:28px;border-radius:14px;background:#3F3F46;position:relative;flex:none;transition:background .25s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .3s var(--spring)}
+.toggle.on .sw{background:var(--accent)}
+.toggle.on .sw::after{transform:translateX(20px)}
+.toggle.on .tl i{color:var(--accent-2)}
+.tempchip{display:inline-flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px}
+.tempchip b{font-family:var(--mono);font-weight:500;font-size:15px}
+.temp{display:flex;align-items:center;justify-content:center;gap:22px;padding:10px 0 8px}
+.temp .v{font-family:var(--mono);font-size:60px;font-weight:500;min-width:120px;text-align:center}
+.temp .iconbtn{width:54px;height:54px;font-size:24px;color:var(--text)}
+.bars{display:flex;align-items:flex-end;gap:2px;height:130px;margin-top:12px}
+.bars .b{flex:1;border-radius:4px 4px 1px 1px;position:relative;min-height:3px;transform-origin:bottom;animation:grow .6s var(--ease) both;animation-delay:calc(var(--i)*15ms);opacity:.9}
+.bars .b.past{opacity:.28}
+.bars .b.now{opacity:1;outline:2px solid var(--pearl);outline-offset:1px}
+.bars .b.sel{opacity:1;outline:2px solid #fff;outline-offset:1px}
+@keyframes grow{from{transform:scaleY(0)}}
+.g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
+.tg{color:var(--green)} .ty{color:var(--yellow)} .tr{color:var(--red)}
 .axis{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);margin-top:4px;font-family:var(--mono)}
-.days{display:flex;flex-direction:column;gap:6px}
-.day{display:grid;grid-template-columns:48px 1fr 76px;gap:10px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
-.day .nm{font-size:14px}
-.day .meter{height:8px;border-radius:4px;background:#232329;position:relative;overflow:hidden}
-.day .meter span{position:absolute;top:0;bottom:0;border-radius:4px;background:var(--accent)}
-.day .meter span.fc{background:repeating-linear-gradient(90deg,var(--accent) 0 6px,#2B5CA8 6px 10px)}
-.day .pr{text-align:right;font-family:var(--mono);font-size:14px}
+.legend{display:flex;gap:12px;font-size:12px;color:var(--muted);margin-top:10px}
+.legend span{display:flex;align-items:center;gap:5px}
+.legend i{width:9px;height:9px;border-radius:3px;display:inline-block}
+.hours{display:flex;flex-direction:column;gap:4px}
+.hr{display:grid;grid-template-columns:64px 1fr 62px;gap:10px;align-items:center;font-family:var(--mono);font-size:14px;padding:6px 10px;border-radius:10px}
+.hr.now{background:var(--card);border:1px solid var(--line)}
+.hr.past{opacity:.4}
+.hr .bar{height:10px;border-radius:5px}
+.hr .pr{text-align:right}
+.days{display:flex;flex-direction:column;gap:8px}
+.day{display:grid;grid-template-columns:60px 1fr 74px;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;position:relative;overflow:hidden}
+.day::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px}
+.day.dg::before{background:var(--green)} .day.dy::before{background:var(--yellow)} .day.dr::before{background:var(--red)}
+.day .nm{font-size:15px}
+.day .nm small{display:block;font-size:11px;color:var(--dim)}
+.spark{display:flex;align-items:flex-end;gap:1px;height:34px}
+.spark span{flex:1;border-radius:1px;min-height:2px}
+.spark.fc span{opacity:.55}
+.day .pr{text-align:right;font-family:var(--mono);font-size:15px}
 .day .pr small{display:block;font-size:11px;color:var(--dim)}
-.day.best{border-color:var(--accent)}
-.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:#0E1A2E;color:var(--accent-2);border:1px solid #1E3A66}
-.muted{color:var(--muted)}
-.center{text-align:center}
+.day .best{grid-column:1/-1;font-size:12px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.pill{font-size:11px;padding:3px 8px;border-radius:999px;background:var(--accent-bg);color:var(--accent-2);border:1px solid var(--accent-line);white-space:nowrap}
+.pill.warn{background:#241B05;color:var(--warn);border-color:#6b4f12}
+.muted{color:var(--muted)} .center{text-align:center}
 .foot{font-size:11px;color:var(--dim);margin-top:16px;line-height:1.5}
 .foot a{color:var(--muted)}
-.empty{text-align:center;padding:24px 10px;color:var(--muted)}
+.empty{text-align:center;padding:22px 10px;color:var(--muted);font-size:14px;line-height:1.5}
 .empty i{font-size:34px;color:var(--accent-2);display:block;margin-bottom:8px}
-.temp{display:flex;align-items:center;justify-content:center;gap:18px;padding:8px 0 14px}
-.temp .v{font-family:var(--mono);font-size:56px;font-weight:500}
-.temp .iconbtn{width:52px;height:52px;font-size:24px;color:var(--text)}
+.list{display:flex;flex-direction:column;gap:8px}
+.li{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+.li .ic{width:40px;height:40px;border-radius:12px;background:var(--accent-bg);color:var(--accent-2);display:grid;place-items:center;font-size:20px}
+.li .t{font-size:15px}
+.li .s{font-size:12px;color:var(--muted)}
+.li .rv{text-align:right;font-family:var(--mono);font-size:15px}
+.li .rv small{display:block;font-size:11px;color:var(--dim)}
 .plan{display:flex;flex-direction:column;gap:6px;margin-top:10px}
-.plan .p{display:flex;justify-content:space-between;font-family:var(--mono);font-size:14px;background:#0E1A2E;border:1px solid #1E3A66;border-radius:10px;padding:8px 10px}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.plan .p{display:flex;justify-content:space-between;font-family:var(--mono);font-size:14px;background:var(--accent-bg);border:1px solid var(--accent-line);border-radius:10px;padding:9px 12px}
+.plan .p.now{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px}
+.stat .n{font-family:var(--mono);font-size:22px;font-weight:500;margin-top:2px}
+.mbars{display:flex;align-items:flex-end;gap:8px;height:90px;margin-top:10px}
+.mbars .m{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--dim);height:100%;justify-content:flex-end}
+.mbars .m span{width:100%;border-radius:6px 6px 2px 2px;background:var(--sheen);transform-origin:bottom;animation:grow .7s var(--ease) both}
+.sk{background:linear-gradient(90deg,#1c1c20 25%,#26262b 50%,#1c1c20 75%);background-size:200% 100%;animation:sk 1.2s infinite;border-radius:6px;color:transparent!important}
+@keyframes sk{to{background-position:-200% 0}}
+/* bil set oppefra */
+.carwrap{display:flex;justify-content:center;padding:6px 0 4px}
+.carsvg{width:210px;height:auto;overflow:visible}
+.carsvg .body{fill:#16161A;stroke:#3F3F46;stroke-width:2}
+.carsvg .roof{fill:#0F1116;stroke:#2A2E36;stroke-width:1.5}
+.carsvg .glass{fill:#1E3A66;stroke:#3D8BFF;stroke-width:1;transition:fill .5s,opacity .5s}
+.carsvg .win{fill:#2A5596;stroke:#6FA8FF;stroke-width:1;transition:transform .9s var(--ease),fill .5s,opacity .5s;transform-box:fill-box;transform-origin:50% 0%}
+.carsvg .win.open{transform:scaleY(.15);fill:var(--warn);opacity:.9}
+.carsvg .win.vent{transform:scaleY(.75);fill:var(--warn)}
+.carsvg .door{fill:#1B1B20;stroke:#52525B;stroke-width:1.5;transition:transform .8s var(--spring),stroke .4s;transform-box:fill-box}
+.carsvg .door.l{transform-origin:100% 0%}
+.carsvg .door.r{transform-origin:0% 0%}
+.carsvg .door.l.open{transform:rotate(38deg);stroke:var(--warn)}
+.carsvg .door.r.open{transform:rotate(-38deg);stroke:var(--warn)}
+.carsvg .hatch{fill:#1B1B20;stroke:#52525B;stroke-width:1.5;transition:transform .8s var(--spring),stroke .4s;transform-box:fill-box}
+.carsvg .hatch.boot{transform-origin:50% 0%}
+.carsvg .hatch.bonnet{transform-origin:50% 100%}
+.carsvg .hatch.boot.open{transform:translateY(16px) scaleY(.6);stroke:var(--warn)}
+.carsvg .hatch.bonnet.open{transform:translateY(-14px) scaleY(.6);stroke:var(--warn)}
+.carsvg .lamp{fill:var(--pearl);opacity:.85}
+.carsvg .tail{fill:var(--red);opacity:.8}
+.carsvg.locked .lockbadge{opacity:1}
+.carsvg .lockbadge{opacity:.25;transition:opacity .4s}
+.parts{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.part{display:flex;justify-content:space-between;align-items:center;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.part b{font-weight:500}
+.part.open b{color:var(--warn)}
+.part.closed b{color:var(--ok)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
@@ -134,7 +238,7 @@ body.locked{overflow:hidden;touch-action:none}
   <header class="top">
     <div>
       <div class="t1" id="carName">MG</div>
-      <div class="t2" id="updated">Henter status…</div>
+      <div class="t2"><span class="dot" id="liveDot"></span><span id="updated">Henter status…</span></div>
     </div>
     <div class="row">
       <button class="iconbtn" id="refreshBtn" aria-label="Hent frisk status fra bilen"><i class="ti ti-refresh"></i></button>
@@ -144,137 +248,227 @@ body.locked{overflow:hidden;touch-action:none}
 
   <div id="banners"></div>
 
-  <!-- BIL -->
+  <!-- ============ BIL ============ -->
   <section class="view active" id="view-bil">
     <div class="ringwrap"><div class="ring" id="ring"><div class="in">
-      <div class="pct" id="soc">--<small>%</small></div>
-      <div class="km" id="range">-- km</div>
+      <div class="pct" id="soc"><span class="sk">00</span><small>%</small></div>
+      <div class="km" id="range">– km</div>
       <div class="chg"><i class="ti ti-bolt"></i> Lader</div>
     </div></div></div>
-    <div class="grid2">
-      <div class="tile" id="tLock"><div class="lbl">Lås</div><div class="val" id="vLock">–</div></div>
-      <div class="tile" id="tWin"><div class="lbl">Vinduer</div><div class="val" id="vWin">–</div></div>
-      <div class="tile" id="tDoor"><div class="lbl">Døre og bagklap</div><div class="val" id="vDoor">–</div></div>
-      <div class="tile"><div class="lbl">Kilometer</div><div class="val mono" id="vKm">–</div></div>
-    </div>
-    <div class="section-t">Hurtige handlinger</div>
-    <div class="grid2">
-      <button class="btn primary" data-cmd="climate_start"><i class="ti ti-flame"></i> Forvarm</button>
-      <button class="btn" id="lockToggle"><i class="ti ti-lock"></i> <span>Lås</span></button>
+    <button class="btn primary big" id="departBtn"><i class="ti ti-rocket"></i> Klar til afgang</button>
+    <div class="sub center" style="margin-top:6px" id="departSummary"></div>
+    <div class="grid2 stagger" style="margin-top:14px">
+      <div class="tile" id="tLock" style="--i:0"><div class="lbl">Lås</div><div class="val" id="vLock">–</div></div>
+      <button class="tile" id="tOpen" style="--i:1" data-sheet="car"><div class="lbl">Døre og ruder</div><div class="val" id="vOpen">–</div><div class="small" id="vOpenSub"></div></button>
+      <button class="tile" id="tKm" style="--i:2" data-sheet="trips"><div class="lbl">Kilometer</div><div class="val mono" id="vKm">–</div><div class="small" id="vTrip"></div></button>
+      <button class="tile" id="tTyre" style="--i:3" data-sheet="car"><div class="lbl">Dæktryk</div><div class="val mono" id="vTyre">–</div><div class="small" id="vTyreSub"></div></button>
     </div>
     <div class="grid4" style="margin-top:10px">
+      <button class="btn col" id="lockToggle"><i class="ti ti-lock"></i><span>Lås</span></button>
       <button class="btn col" data-cmd="find"><i class="ti ti-map-pin"></i>Find</button>
       <button class="btn col" data-cmd="tailgate_open" data-confirm="Åbne bagklappen?"><i class="ti ti-car-suv"></i>Bagklap</button>
-      <button class="btn col" data-cmd="windows" data-body='{"action":"close"}'><i class="ti ti-arrow-bar-to-up"></i>Luk ruder</button>
-      <button class="btn col" data-cmd="windows" data-body='{"action":"vent"}' data-confirm="Åbne ruderne lidt for udluftning?"><i class="ti ti-wind"></i>Udluft</button>
+      <button class="btn col" data-sheet="car"><i class="ti ti-window"></i>Ruder</button>
     </div>
-    <div class="section-t">Dæktryk</div>
-    <div class="grid2">
-      <div class="tile"><div class="lbl">Venstre for</div><div class="val mono" id="tyFL">–</div></div>
-      <div class="tile"><div class="lbl">Højre for</div><div class="val mono" id="tyFR">–</div></div>
-      <div class="tile"><div class="lbl">Venstre bag</div><div class="val mono" id="tyRL">–</div></div>
-      <div class="tile"><div class="lbl">Højre bag</div><div class="val mono" id="tyRR">–</div></div>
-    </div>
-    <div class="foot" id="locFoot"></div>
+    <div class="foot" id="bilFoot"></div>
   </section>
 
-  <!-- KLIMA -->
+  <!-- ============ KLIMA ============ -->
   <section class="view" id="view-klima">
-    <div class="card">
+    <div class="spread">
+      <div class="sub" id="climateState">Klima er slukket</div>
+      <span class="tempchip" id="tempChip" title="Temperatur i bilen"><i class="ti ti-temperature"></i><span>Inde</span><b id="inTemp">–</b></span>
+    </div>
+    <div class="card" style="margin-top:10px">
       <div class="lbl center">Ønsket temperatur</div>
       <div class="temp">
         <button class="iconbtn" id="tMinus" aria-label="Køligere"><i class="ti ti-minus"></i></button>
         <div class="v" id="tVal">22°</div>
         <button class="iconbtn" id="tPlus" aria-label="Varmere"><i class="ti ti-plus"></i></button>
       </div>
-      <div class="sub center" id="climateState">Klima er slukket</div>
-      <div class="grid2" style="margin-top:12px">
-        <button class="btn primary" id="climateStart"><i class="ti ti-flame"></i> Start</button>
+      <div class="grid2" style="margin-top:8px">
+        <button class="btn primary" id="departNow"><i class="ti ti-rocket"></i> Start nu</button>
         <button class="btn" data-cmd="climate_stop"><i class="ti ti-player-stop"></i> Stop</button>
       </div>
+      <div class="sub center" style="margin-top:8px">Bilen kører klimaet i en begrænset tid og slukker selv.</div>
     </div>
-    <div class="section-t">Afrimning</div>
-    <div class="grid2">
-      <button class="btn" data-cmd="defrost"><i class="ti ti-snowflake"></i> Forrude</button>
-      <button class="btn" id="rearDefrost"><i class="ti ti-temperature-sun"></i> Bagrude</button>
-    </div>
-    <div class="section-t">Sædevarme</div>
-    <div class="card">
-      <div class="lbl">Venstre forsæde</div>
-      <div class="seg" style="margin:8px 0 14px" data-seat="left">
-        <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
+
+    <div class="section-t">Klar til afgang starter også <span class="pill">gemmes automatisk</span></div>
+    <div class="card" style="padding:6px 14px">
+      <button class="toggle" data-opt="frontDefrost"><span class="tl"><i class="ti ti-snowflake"></i><span>Afrim forrude<small>Fuld blæser på ruden i stedet for normal varme</small></span></span><span class="sw"></span></button>
+      <button class="toggle" data-opt="rearDefrost"><span class="tl"><i class="ti ti-temperature-sun"></i><span>Bagrude</span></span><span class="sw"></span></button>
+      <button class="toggle" data-opt="steering"><span class="tl"><i class="ti ti-steering-wheel"></i><span>Rattvarme<small>Slukker selv efter ca. 10 min</small></span></span><span class="sw"></span></button>
+      <button class="toggle" data-opt="batteryHeat"><span class="tl"><i class="ti ti-battery-charging-2"></i><span>Varm batteriet op<small>Bedre rækkevidde og hurtigere lyn-ladning i frost</small></span></span><span class="sw"></span></button>
+      <div style="padding:12px 0 4px">
+        <div class="lbl">Sædevarme venstre</div>
+        <div class="seg" style="margin:8px 0 12px" data-seat="seatLeft">
+          <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
+        </div>
+        <div class="lbl">Sædevarme højre</div>
+        <div class="seg" style="margin-top:8px" data-seat="seatRight">
+          <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
+        </div>
       </div>
-      <div class="lbl">Højre forsæde</div>
-      <div class="seg" style="margin-top:8px" data-seat="right">
-        <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
-      </div>
     </div>
-    <div class="section-t">Rat</div>
-    <button class="btn" id="steering"><i class="ti ti-steering-wheel"></i> <span>Rattvarme til</span></button>
-    <div class="foot">Rattvarmen slukker selv efter ca. 10 minutter. Klima og forvarmning bruger batteriet, så hold øje med rækkevidden.</div>
+
+    <div class="section-t">Planlagt start <button class="pill" id="addSchedule" style="cursor:pointer"><i class="ti ti-plus"></i> Tilføj</button></div>
+    <div class="list" id="schedules"></div>
+    <div class="foot" id="klimaFoot">Workeren starter bilen på det valgte tidspunkt, også når telefonen er slukket. Tider rundes til nærmeste kvarter.</div>
   </section>
 
-  <!-- LAD -->
+  <!-- ============ LAD ============ -->
   <section class="view" id="view-lad">
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <div><div class="lbl">Batteri</div><div class="val mono" style="font-size:28px" id="ladSoc">--%</div></div>
-        <div style="text-align:right"><div class="lbl">Status</div><div class="val" id="ladState">–</div></div>
+    <div class="card" id="easeeCard">
+      <div class="spread">
+        <div><div class="lbl" id="easeeName">Easee-lader</div><div class="val" id="easeeState">–</div></div>
+        <div style="text-align:right"><div class="lbl">Batteri</div><div class="val mono" style="font-size:26px" id="ladSoc">–</div></div>
+      </div>
+      <div class="grid3" style="margin-top:12px">
+        <div><div class="lbl">Effekt</div><div class="mono" id="easeePower">–</div></div>
+        <div><div class="lbl">Denne opladning</div><div class="mono" id="easeeKwh">–</div></div>
+        <div><div class="lbl">Pris indtil nu</div><div class="mono" id="easeeCost">–</div></div>
       </div>
     </div>
+
+    <div class="section-t">Smart opladning <span class="pill" id="planPill">–</span></div>
+    <div class="card">
+      <div class="lbl">Bilen skal være ladet inden for</div>
+      <div class="seg" style="margin:8px 0 8px" id="winBtns">
+        <button class="btn sm" data-h="6">6 t</button><button class="btn sm" data-h="12">12 t</button>
+        <button class="btn sm" data-h="18">18 t</button><button class="btn sm" data-h="24">24 t</button>
+      </div>
+      <div class="grid2">
+        <button class="btn sm" id="planNow"><i class="ti ti-bolt"></i> Lad nu</button>
+        <button class="btn sm" id="planOff"><i class="ti ti-hand-off"></i> Easee styrer</button>
+      </div>
+      <div id="planOut" style="margin-top:12px"></div>
+    </div>
+
     <div class="section-t">Bilens ladegrænse <span class="mono" id="limitNow"></span></div>
     <div class="grid3" id="limitBtns">
       <button class="btn sm mono" data-pct="50">50</button><button class="btn sm mono" data-pct="60">60</button><button class="btn sm mono" data-pct="70">70</button>
       <button class="btn sm mono" data-pct="80">80</button><button class="btn sm mono" data-pct="90">90</button><button class="btn sm mono" data-pct="100">100</button>
     </div>
 
-    <div class="section-t">Smart opladning <span class="pill">forhåndsvisning</span></div>
-    <div class="card">
-      <div class="lbl">Bilen skal være ladet inden for</div>
-      <div class="seg" style="margin:8px 0 12px" id="winBtns">
-        <button class="btn sm" data-h="6">6 t</button><button class="btn sm" data-h="12">12 t</button>
-        <button class="btn sm" data-h="18">18 t</button><button class="btn sm" data-h="24">24 t</button>
-      </div>
-      <div id="planOut" class="sub">Vælg et tidsrum for at se den billigste plan.</div>
+    <div class="section-t">Statistik <span class="pill" id="statMonth">–</span></div>
+    <div class="grid3">
+      <div class="stat"><div class="lbl">kWh</div><div class="n" id="stKwh">–</div></div>
+      <div class="stat"><div class="lbl">Kroner</div><div class="n" id="stKr">–</div></div>
+      <div class="stat"><div class="lbl">Snit kr/kWh</div><div class="n" id="stAvg">–</div></div>
     </div>
-    <div class="foot">Planen viser, hvornår det er billigst at lade, ud fra bilens batteri, ladegrænse og elpriserne. Når Easee-laderen er koblet på, styrer appen selv start og pause efter planen.</div>
-    <div class="section-t">Manuelt</div>
-    <div class="grid2">
-      <button class="btn" data-cmd="charge_start"><i class="ti ti-player-play"></i> Lad nu</button>
-      <button class="btn" data-cmd="charge_stop"><i class="ti ti-player-pause"></i> Stop ladning</button>
-    </div>
+    <div class="card" style="margin-top:10px"><div class="lbl">Kroner pr. måned</div><div class="mbars" id="mbars"></div></div>
+    <div class="section-t">Seneste opladninger</div>
+    <div class="list" id="sessions"></div>
   </section>
 
-  <!-- PRIS -->
+  <!-- ============ PRIS ============ -->
   <section class="view" id="view-pris">
-    <div class="card">
-      <div class="row" style="justify-content:space-between;align-items:flex-start">
-        <div><div class="lbl" id="priceLabel">Elpris nu</div>
-          <div class="mono" style="font-size:32px;font-weight:500" id="priceNow">–</div>
+    <div class="seg" id="dayTabs">
+      <button class="btn sm on" data-d="0">I dag</button><button class="btn sm" data-d="1">I morgen</button>
+    </div>
+    <div class="card" style="margin-top:10px">
+      <div class="spread" style="align-items:flex-start">
+        <div><div class="lbl" id="priceLabel">Pris nu</div>
+          <div class="mono" style="font-size:34px;font-weight:500" id="priceNow">–</div>
           <div class="sub" id="priceUnit">kr/kWh</div></div>
-        <div style="text-align:right"><div class="lbl">Billigst i dag</div><div class="val mono" id="priceMin">–</div><div class="sub" id="priceMinAt"></div></div>
+        <div style="text-align:right"><div class="lbl">Billigst</div><div class="val mono tg" id="priceMin">–</div><div class="lbl" style="margin-top:6px">Dyrest</div><div class="val mono tr" id="priceMax">–</div></div>
       </div>
       <div class="bars" id="bars"></div>
       <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+      <div class="legend"><span><i class="g"></i>Billig</span><span><i class="y"></i>Middel</span><span><i class="r"></i>Dyr</span></div>
     </div>
+    <div class="section-t">Time for time</div>
+    <div class="hours" id="hours"></div>
     <div class="section-t">Ugen <span class="pill" id="fcPill">prognose</span></div>
     <div class="days" id="days"></div>
     <div class="foot" id="priceFoot"></div>
   </section>
 </div>
 
-<nav class="dock"><div class="in">
+<nav class="dock"><div class="in" id="dock">
+  <div class="pill-bg" id="dockPill"></div>
   <button data-view="bil" class="active"><i class="ti ti-car"></i>Bil</button>
   <button data-view="klima"><i class="ti ti-temperature"></i>Klima</button>
   <button data-view="lad"><i class="ti ti-bolt"></i>Lad</button>
-  <button data-view="pris"><i class="ti ti-chart-line"></i>Pris</button>
+  <button data-view="pris"><i class="ti ti-chart-bar"></i>Pris</button>
 </div></nav>
 
 <div class="toast" id="toast"><i class="ti ti-loader-2"></i><span></span></div>
 
-<div class="sheet-bg" id="sheet"><div class="sheet">
-  <div class="row" style="justify-content:space-between"><h2>Indstillinger</h2><button class="iconbtn" id="sheetClose" aria-label="Luk"><i class="ti ti-x"></i></button></div>
-  <div class="sub">Gemmes kun på denne telefon.</div>
+<!-- Bil set oppefra -->
+<div class="sheet-bg" id="sheet-car"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2>Døre og ruder</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="carwrap">
+    <svg class="carsvg" id="carSvg" viewBox="0 0 220 420" role="img" aria-label="Bilen set oppefra">
+      <rect class="hatch bonnet" id="pBonnet" x="52" y="22" width="116" height="62" rx="26"/>
+      <rect class="lamp" x="58" y="18" width="26" height="6" rx="3"/><rect class="lamp" x="136" y="18" width="26" height="6" rx="3"/>
+      <rect class="body" x="44" y="70" width="132" height="280" rx="30"/>
+      <rect class="glass" x="58" y="96" width="104" height="44" rx="12"/>
+      <rect class="roof" x="62" y="146" width="96" height="150" rx="14"/>
+      <rect class="glass" x="62" y="302" width="96" height="30" rx="10"/>
+      <rect class="door l" id="pDoorDriver" x="36" y="146" width="14" height="74" rx="5"/>
+      <rect class="door l" id="pDoorRearLeft" x="36" y="224" width="14" height="72" rx="5"/>
+      <rect class="door r" id="pDoorPassenger" x="170" y="146" width="14" height="74" rx="5"/>
+      <rect class="door r" id="pDoorRearRight" x="170" y="224" width="14" height="72" rx="5"/>
+      <rect class="win" id="wDriver" x="52" y="152" width="6" height="62" rx="3"/>
+      <rect class="win" id="wRearLeft" x="52" y="230" width="6" height="60" rx="3"/>
+      <rect class="win" id="wPassenger" x="162" y="152" width="6" height="62" rx="3"/>
+      <rect class="win" id="wRearRight" x="162" y="230" width="6" height="60" rx="3"/>
+      <rect class="hatch boot" id="pBoot" x="56" y="340" width="108" height="50" rx="22"/>
+      <rect class="tail" x="56" y="392" width="30" height="5" rx="2.5"/><rect class="tail" x="134" y="392" width="30" height="5" rx="2.5"/>
+      <g class="lockbadge"><circle cx="110" cy="221" r="20" fill="#0E1A2E" stroke="#3D8BFF"/><text x="110" y="228" text-anchor="middle" font-size="20" fill="#6FA8FF" font-family="tabler-icons">&#xeae2;</text></g>
+      <text x="16" y="186" font-size="11" fill="#71717A" font-family="Space Grotesk">VF</text><text x="16" y="264" font-size="11" fill="#71717A" font-family="Space Grotesk">VB</text>
+      <text x="190" y="186" font-size="11" fill="#71717A" font-family="Space Grotesk">HF</text><text x="190" y="264" font-size="11" fill="#71717A" font-family="Space Grotesk">HB</text>
+    </svg>
+  </div>
+  <div class="parts" id="parts"></div>
+  <div class="section-t">Ruder</div>
+  <div class="grid3">
+    <button class="btn sm" data-win="close"><i class="ti ti-arrow-bar-to-up"></i> Luk</button>
+    <button class="btn sm" data-win="vent"><i class="ti ti-wind"></i> Udluft</button>
+    <button class="btn sm" data-win="open"><i class="ti ti-arrow-bar-to-down"></i> Åbn</button>
+  </div>
+  <div class="sub" style="margin-top:8px">Din MG S6 kan kun styre alle fire ruder samlet. Hver rudes status vises ovenfor.</div>
+  <div class="section-t">Dæktryk</div>
+  <div class="parts" id="tyres"></div>
+</div></div>
+
+<!-- Ture -->
+<div class="sheet-bg" id="sheet-trips"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2>Ture</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="grid3" style="margin-top:12px">
+    <div class="stat"><div class="lbl">Kilometer i alt</div><div class="n" id="trKm">–</div></div>
+    <div class="stat"><div class="lbl">Seneste 7 dage</div><div class="n" id="tr7">–</div></div>
+    <div class="stat"><div class="lbl">Snit kWh/100</div><div class="n" id="trAvg">–</div></div>
+  </div>
+  <div class="section-t">Seneste ture</div>
+  <div class="list" id="tripList"></div>
+  <div class="foot">Turene regnes ud fra bilens kilometertal og batteri, som Workeren noterer hvert kvarter. Korte ture tæt på hinanden kan blive slået sammen. Forbruget er et skøn ud fra batteriprocenten.</div>
+</div></div>
+
+<!-- Planlagt tid -->
+<div class="sheet-bg" id="sheet-sched"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2 id="schedTitle">Planlagt start</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="field"><label for="schedTime">Bilen skal være klar kl.</label><input type="time" id="schedTime" value="07:00" step="900"></div>
+  <div class="field"><label>Dage</label><div class="chips" id="schedDays">
+    <button class="chip" data-d="1">Man</button><button class="chip" data-d="2">Tir</button><button class="chip" data-d="3">Ons</button><button class="chip" data-d="4">Tor</button><button class="chip" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
+  </div></div>
+  <div class="field"><label for="schedLead">Start hvor længe før?</label>
+    <select id="schedLead"><option value="0">På tidspunktet</option><option value="10">10 min før</option><option value="15" selected>15 min før</option><option value="20">20 min før</option><option value="30">30 min før</option></select>
+    <div class="hint">Bilen starter med dine "Klar til afgang"-valg.</div></div>
+  <div class="stack" style="margin-top:18px">
+    <button class="btn primary" id="schedSave"><i class="ti ti-device-floppy"></i> Gem</button>
+    <button class="btn" id="schedDelete" style="color:var(--bad)"><i class="ti ti-trash"></i> Slet</button>
+  </div>
+</div></div>
+
+<!-- Indstillinger -->
+<div class="sheet-bg" id="sheet-settings"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2>Indstillinger</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="sub">Forbindelsen gemmes kun på denne telefon. Resten deles med Workeren.</div>
 
   <div class="setupbox" id="setupBox">
     <div class="field" style="margin-top:0"><label for="sSetup">Har du fået et opsætningslink? Indsæt det her</label>
@@ -290,7 +484,7 @@ body.locked{overflow:hidden;touch-action:none}
   <div class="field"><label for="sArea">Prisområde</label><select id="sArea"><option value="DK1">DK1 · Vestdanmark</option><option value="DK2">DK2 · Østdanmark</option></select></div>
   <div class="field"><label for="sGln">Netselskab (GLN-nummer)</label>
     <div class="row"><input id="sGln" inputmode="numeric" placeholder="5790000610877" style="flex:1"><button class="btn sm" id="findNet" style="width:auto;padding:0 14px"><i class="ti ti-search"></i> Find</button></div>
-    <div class="hint" id="netHint">Netselskabet ejer elnettet og måleren hos jer og tager betaling for transporten (nettarif). Det afhænger af adressen, ikke af elselskabet. "Find" slår det op ud fra bilens position.</div></div>
+    <div class="hint" id="netHint">Netselskabet ejer elnettet og måleren hos jer og tager betaling for transporten (nettarif). Det afhænger af adressen, ikke af elselskabet.</div></div>
   <div class="field"><label for="sSupplier">Elselskab</label><input id="sSupplier" placeholder="Elforbundet"></div>
   <div class="grid2">
     <div class="field"><label for="sOre">Tillæg (øre/kWh ekskl. moms)</label><input id="sOre" inputmode="decimal" placeholder="0"></div>
@@ -300,15 +494,18 @@ body.locked{overflow:hidden;touch-action:none}
 
   <div class="section-t">Bil og lader</div>
   <div class="grid2">
-    <div class="field"><label for="sCap">Batteri (kWh brugbart)</label><input id="sCap" inputmode="decimal" placeholder="74"></div>
+    <div class="field"><label for="sCap">Batteri (kWh brugbart)</label><input id="sCap" inputmode="decimal" placeholder="fx 74"></div>
     <div class="field"><label for="sKw">Ladeeffekt (kW)</label><input id="sKw" inputmode="decimal" placeholder="11"></div>
   </div>
-  <div class="field"><label for="sHomeLimit">Normal ladegrænse (%)</label><input id="sHomeLimit" inputmode="numeric" placeholder="80"><div class="hint">Bruges i planen, hvis bilen ikke selv oplyser sin ladegrænse.</div></div>
+  <div class="grid2">
+    <div class="field"><label for="sHomeLimit">Normal ladegrænse (%)</label><input id="sHomeLimit" inputmode="numeric" placeholder="80"></div>
+    <div class="field"><label for="sDefHours">Når stikket sættes i</label><select id="sDefHours"><option value="6">Lad inden for 6 t</option><option value="12">Lad inden for 12 t</option><option value="18">Lad inden for 18 t</option><option value="24">Lad inden for 24 t</option><option value="off">Easee styrer selv</option></select></div>
+  </div>
 
-  <div style="margin-top:20px" class="stack">
+  <div class="stack" style="margin-top:20px">
     <button class="btn primary" id="saveSettings"><i class="ti ti-device-floppy"></i> Gem</button>
     <button class="btn" id="shareSetup"><i class="ti ti-share"></i> Del opsætning med en anden telefon</button>
-    <div class="hint" style="font-size:12px;color:var(--dim)">Linket indeholder adgangsnøglen. Send det kun direkte til den, der skal bruge appen. Skift ACCESS_KEY i Cloudflare, hvis det kommer ud.</div>
+    <div class="hint" style="font-size:12px;color:var(--dim)">Linket indeholder adgangsnøglen. Send det kun direkte til den, der skal bruge appen.</div>
   </div>
 </div></div>
 
@@ -316,27 +513,72 @@ body.locked{overflow:hidden;touch-action:none}
 (() => {
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const LS = { cfg: 'mgapp.cfg', status: 'mgapp.status', prices: 'mgapp.prices', dismiss: 'mgapp.dismiss' };
+const LS = { cfg: 'mgapp.cfg', status: 'mgapp.status', data: 'mgapp.data', prices: 'mgapp.prices', dismiss: 'mgapp.dismiss' };
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier: 'Elforbundet', ore: '', sub: '', remind: '20/11', cap: '', kw: '11', homeLimit: '80', temp: 22 };
+const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier: 'Elforbundet', ore: '', sub: '', remind: '20/11', cap: '', kw: '11', homeLimit: '80', defHours: '12', temp: 22,
+  depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false } };
 let cfg = { ...DEFAULTS, ...load(LS.cfg, {}) };
+cfg.depart = { ...DEFAULTS.depart, ...(cfg.depart || {}) };
 let status = load(LS.status, null);
+let data = load(LS.data, null);
 let prices = null;
-let windowHours = null;
+let priceDay = 0;
+let editingSchedule = null;
 
 const fmt = (n, d = 0) => n == null || isNaN(n) ? '–' : Number(n).toLocaleString('da-DK', { minimumFractionDigits: d, maximumFractionDigits: d });
 const kr = (n) => fmt(n, 2);
+const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
+const hhmm = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+const dayName = (ms) => new Date(ms).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+const vibe = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
 
 // ---------- navigation ----------
-function show(view) {
-  $$('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
-  $$('nav.dock button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-  if (view === 'pris' || view === 'lad') loadPrices();
-  history.replaceState(null, '', '#' + view);
+const VIEWS = ['bil', 'klima', 'lad', 'pris'];
+let currentView = 'bil';
+function moveDockPill() {
+  const b = $(`nav.dock button[data-view="${currentView}"]`);
+  const pill = $('#dockPill');
+  if (!b) return;
+  const x = b.offsetLeft + b.offsetWidth / 2 - 28;
+  pill.style.transform = `translateX(${x}px)`;
 }
-$$('nav.dock button').forEach(b => b.addEventListener('click', () => show(b.dataset.view)));
+function show(view) {
+  if (!VIEWS.includes(view)) view = 'bil';
+  const fromLeft = VIEWS.indexOf(view) < VIEWS.indexOf(currentView);
+  currentView = view;
+  $$('.view').forEach(v => { const on = v.id === 'view-' + view; v.classList.toggle('active', on); v.classList.toggle('from-left', on && fromLeft); });
+  $$('nav.dock button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  moveDockPill();
+  if (view === 'pris') loadPrices();
+  if (view === 'lad') loadData(true);
+  history.replaceState(null, '', location.pathname + '#' + view);
+  window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
+}
+$$('nav.dock button').forEach(b => b.addEventListener('click', () => { vibe(8); show(b.dataset.view); }));
+window.addEventListener('resize', moveDockPill);
+
+// ---------- sheets ----------
+function openSheet(name) {
+  const el = $('#sheet-' + name);
+  if (!el) return;
+  if (name === 'car') renderCar();
+  if (name === 'trips') renderTrips();
+  el.classList.add('open');
+  document.body.classList.add('locked');
+}
+function closeSheets() { $$('.sheet-bg.open').forEach(s => s.classList.remove('open')); document.body.classList.remove('locked'); }
+$$('[data-sheet]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+$$('.sheet-bg').forEach(bg => {
+  bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('[data-close]')) closeSheets(); });
+  // træk ned for at lukke
+  const sh = $('.sheet', bg); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { if (sh.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { sh.style.transition = 'none'; sh.style.transform = `translateY(${dy}px)`; } }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; sh.style.transition = ''; sh.style.transform = ''; if (dy > 110) closeSheets(); y0 = null; });
+});
 
 // ---------- toast ----------
 let toastTimer;
@@ -357,9 +599,9 @@ async function api(path, opts = {}) {
     headers: { 'x-access-key': cfg.key, ...(opts.body ? { 'content-type': 'application/json' } : {}) },
     body: opts.body ? JSON.stringify(opts.body) : undefined,
   });
-  const data = await res.json().catch(() => ({ ok: false, error: 'Uventet svar fra Worker' }));
-  if (!res.ok || !data.ok) throw new Error(data.error || ('Fejl ' + res.status));
-  return data;
+  const d = await res.json().catch(() => ({ ok: false, error: 'Uventet svar fra Worker' }));
+  if (!res.ok || !d.ok) throw new Error(d.error || ('Fejl ' + res.status));
+  return d;
 }
 
 async function loadStatus(live = false) {
@@ -367,9 +609,10 @@ async function loadStatus(live = false) {
   btn.classList.add('spin');
   try {
     const d = await api(live ? '/api/refresh' : '/api/status', { method: live ? 'POST' : 'GET' });
-    status = { ...d.status, fetchedAt: Date.now() };
+    status = { ...d.status, fetchedAt: Date.now(), source: d.source };
+    if (live && status.interiorTemp != null) status.interiorAt = status.statusTime || Date.now();
     save(LS.status, status);
-    render();
+    renderStatus();
     clearError();
     if (live) toast('Frisk status hentet fra bilen', 'ok', 2500);
   } catch (e) {
@@ -380,66 +623,208 @@ async function loadStatus(live = false) {
   }
 }
 
+async function loadData(live = false) {
+  try {
+    const d = await api('/api/data' + (live ? '?live=1' : ''));
+    data = d;
+    save(LS.data, data);
+    if (d.settings?.depart && !cfg._departDirty) { cfg.depart = { ...cfg.depart, ...d.settings.depart }; cfg.temp = cfg.depart.temp; save(LS.cfg, cfg); renderDepart(); }
+    renderData();
+  } catch (e) { /* Workeren kan være den gamle version uden /api/data */ }
+}
+
 const LABELS = {
   lock: 'Låser bilen', unlock: 'Låser op', climate_start: 'Starter klima', climate_stop: 'Stopper klima',
   defrost: 'Afrimer forruden', rear_defrost: 'Bagrude', find: 'Bilen blinker og dytter', tailgate_open: 'Åbner bagklappen',
   windows: 'Ruder', seat_heat: 'Sædevarme', steering_heat: 'Rattvarme', charge_start: 'Starter ladning',
-  charge_stop: 'Stopper ladning', charge_limit: 'Ladegrænse',
+  charge_stop: 'Stopper ladning', charge_limit: 'Ladegrænse', battery_heat: 'Batteriopvarmning',
 };
-async function command(cmd, body = {}, confirmText) {
-  if (confirmText && !confirm(confirmText)) return;
+async function command(cmd, body = {}, confirmText, btn) {
+  if (confirmText && !confirm(confirmText)) return false;
+  vibe();
+  btn?.classList.add('busy');
   toast('Sendt til bilen… ' + (LABELS[cmd] || ''), 'busy');
   try {
     await api('/api/command', { method: 'POST', body: { cmd, ...body } });
     toast('Udført: ' + (LABELS[cmd] || cmd), 'ok', 3000);
-    if (navigator.vibrate) navigator.vibrate(30);
+    vibe(30);
     setTimeout(() => loadStatus(false), 6000);
+    return true;
   } catch (e) {
     toast(e.message, 'bad', 5000);
-  }
+    return false;
+  } finally { btn?.classList.remove('busy'); }
 }
 
 $$('[data-cmd]').forEach(b => b.addEventListener('click', () => {
   const body = b.dataset.body ? JSON.parse(b.dataset.body) : {};
-  if (b.dataset.cmd === 'climate_start') body.temp = cfg.temp;
-  command(b.dataset.cmd, body, b.dataset.confirm);
+  command(b.dataset.cmd, body, b.dataset.confirm, b);
 }));
-$('#lockToggle').addEventListener('click', () => {
-  if (status?.locked) command('unlock', {}, 'Låse bilen op?');
-  else command('lock');
+$('#lockToggle').addEventListener('click', e => {
+  if (status?.locked) command('unlock', {}, 'Låse bilen op?', e.currentTarget);
+  else command('lock', {}, null, e.currentTarget);
 });
 $('#refreshBtn').addEventListener('click', () => {
-  if (confirm('Hent frisk status direkte fra bilen? Det vækker bilen kortvarigt.')) {
-    toast('Vækker bilen…', 'busy');
-    loadStatus(true);
-  }
+  if (confirm('Hent frisk status direkte fra bilen? Det vækker bilen kortvarigt.')) { toast('Vækker bilen…', 'busy'); loadStatus(true); }
 });
 
-// ---------- klima ----------
-function setTemp(t) { cfg.temp = Math.min(28, Math.max(16, t)); save(LS.cfg, cfg); $('#tVal').textContent = cfg.temp + '°'; }
+// ---------- Klar til afgang ----------
+function departSummary() {
+  const d = cfg.depart, parts = [d.frontDefrost ? 'afrimning' : `${cfg.temp}°`];
+  if (d.seatLeft > 0) parts.push(`sæde V${d.seatLeft}`);
+  if (d.seatRight > 0) parts.push(`sæde H${d.seatRight}`);
+  if (d.steering) parts.push('rat');
+  if (d.rearDefrost) parts.push('bagrude');
+  if (d.batteryHeat) parts.push('batteri');
+  return parts.join(' · ');
+}
+async function depart(btn) {
+  vibe();
+  btn?.classList.add('busy');
+  toast('Gør bilen klar… ' + departSummary(), 'busy');
+  try {
+    let res;
+    try { res = await api('/api/depart', { method: 'POST', body: { profile: { ...cfg.depart, temp: cfg.temp } } }); }
+    catch (e) {
+      if (!/Ukendt adresse/.test(e.message)) throw e;
+      // gammel Worker: kun klima
+      await api('/api/command', { method: 'POST', body: { cmd: 'climate_start', temp: cfg.temp } });
+      res = { results: [{ cmd: 'climate_start', ok: true }] };
+    }
+    const bad = res.results.filter(r => r.ok === false);
+    toast(bad.length ? `Klar, men ${bad.length} trin fejlede` : 'Bilen gøres klar', bad.length ? 'bad' : 'ok', 3500);
+    vibe(30);
+    setTimeout(() => loadStatus(false), 8000);
+  } catch (e) { toast(e.message, 'bad', 5000); }
+  finally { btn?.classList.remove('busy'); }
+}
+$('#departBtn').addEventListener('click', e => depart(e.currentTarget));
+$('#departNow').addEventListener('click', e => depart(e.currentTarget));
+
+let departSaveTimer;
+function saveDepart() {
+  cfg.depart.temp = cfg.temp; cfg._departDirty = true; save(LS.cfg, cfg);
+  renderDepart();
+  clearTimeout(departSaveTimer);
+  departSaveTimer = setTimeout(async () => {
+    try { await api('/api/settings', { method: 'POST', body: { depart: cfg.depart } }); cfg._departDirty = false; save(LS.cfg, cfg); } catch {}
+  }, 800);
+}
+function setTemp(t) { cfg.temp = Math.min(28, Math.max(16, t)); vibe(6); saveDepart(); }
 $('#tMinus').addEventListener('click', () => setTemp(cfg.temp - 1));
 $('#tPlus').addEventListener('click', () => setTemp(cfg.temp + 1));
-$('#climateStart').addEventListener('click', () => command('climate_start', { temp: cfg.temp }));
-$('#rearDefrost').addEventListener('click', () => command('rear_defrost', { on: true }));
-$('#steering').addEventListener('click', () => command('steering_heat', { on: !status?.steeringHeat }));
+$$('.toggle[data-opt]').forEach(t => t.addEventListener('click', () => { const k = t.dataset.opt; cfg.depart[k] = !cfg.depart[k]; vibe(8); saveDepart(); }));
 $$('[data-seat]').forEach(seg => seg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
-  $$('button', seg).forEach(x => x.classList.toggle('on', x === b));
-  command('seat_heat', { side: seg.dataset.seat, level: Number(b.dataset.l) });
+  cfg.depart[seg.dataset.seat] = Number(b.dataset.l); vibe(8); saveDepart();
 }));
+function renderDepart() {
+  $('#tVal').textContent = cfg.temp + '°';
+  $$('.toggle[data-opt]').forEach(t => t.classList.toggle('on', !!cfg.depart[t.dataset.opt]));
+  $$('[data-seat]').forEach(seg => $$('button', seg).forEach(b => b.classList.toggle('on', Number(b.dataset.l) === Number(cfg.depart[seg.dataset.seat] || 0))));
+  $('#departSummary').textContent = departSummary();
+}
+
+// ---------- planlagte tider ----------
+const DAYN = ['', 'Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør', 'Søn'];
+function dayText(days) {
+  const s = [...days].sort().join(',');
+  if (s === '1,2,3,4,5') return 'Hverdage';
+  if (s === '6,7') return 'Weekend';
+  if (s === '1,2,3,4,5,6,7') return 'Alle dage';
+  return days.sort().map(d => DAYN[d]).join(' ');
+}
+function renderSchedules() {
+  const el = $('#schedules');
+  if (data && !data.features?.storage) {
+    el.innerHTML = `<div class="card empty"><i class="ti ti-database-off"></i>Planlagt start kræver lageret i Cloudflare (KV-binding <b>DATA</b> og kvarter-trigger).</div>`;
+    return;
+  }
+  const list = data?.settings?.schedules || [];
+  if (!list.length) { el.innerHTML = `<div class="card empty"><i class="ti ti-alarm"></i>Ingen planlagte tider endnu.<br>Tryk <b>Tilføj</b> og vælg fx hverdage kl. 07:00.</div>`; return; }
+  el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
+      <div class="ic"><i class="ti ti-alarm"></i></div>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.time)}</div><div class="s">${dayText(s.days || [])}${s.lead ? ` · klar kl. ${esc(s.ready || '')}` : ''}</div></button>
+      <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
+    </div>`).join('');
+  el.classList.add('stagger');
+  $$('[data-edit]', el).forEach(b => b.addEventListener('click', () => editSchedule(b.dataset.edit)));
+  $$('[data-tog]', el).forEach(b => b.addEventListener('click', async () => {
+    const s = list.find(x => x.id === b.dataset.tog); s.enabled = !s.enabled; b.classList.toggle('on', s.enabled); vibe(8);
+    await saveSchedules(list);
+  }));
+}
+async function saveSchedules(list) {
+  try { const r = await api('/api/settings', { method: 'POST', body: { schedules: list } }); data.settings = r.settings; save(LS.data, data); renderSchedules(); toast('Gemt', 'ok', 1500); }
+  catch (e) { toast(e.message, 'bad', 4000); }
+}
+function addMinutes(t, m) { const [h, mi] = t.split(':').map(Number); let x = (h * 60 + mi + m + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
+function roundQuarter(t) { const [h, m] = t.split(':').map(Number); const x = Math.round((h * 60 + m) / 15) * 15 % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
+function editSchedule(id) {
+  const list = data?.settings?.schedules || [];
+  const s = list.find(x => x.id === id);
+  editingSchedule = s ? { ...s } : { id: 's' + Date.now().toString(36), ready: '07:00', lead: 15, days: [1, 2, 3, 4, 5], enabled: true };
+  $('#schedTitle').textContent = s ? 'Ret planlagt start' : 'Ny planlagt start';
+  $('#schedTime').value = editingSchedule.ready || editingSchedule.time;
+  $('#schedLead').value = String(editingSchedule.lead ?? 0);
+  $$('#schedDays .chip').forEach(c => c.classList.toggle('on', editingSchedule.days.includes(Number(c.dataset.d))));
+  $('#schedDelete').style.display = s ? '' : 'none';
+  openSheet('sched');
+}
+$('#addSchedule').addEventListener('click', () => {
+  if (data && !data.features?.storage) { toast('Kræver lageret i Cloudflare først', 'bad', 3000); return; }
+  editSchedule(null);
+});
+$$('#schedDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
+$('#schedSave').addEventListener('click', async () => {
+  const ready = $('#schedTime').value || '07:00';
+  const lead = Number($('#schedLead').value) || 0;
+  const days = $$('#schedDays .chip.on').map(c => Number(c.dataset.d));
+  if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
+  const s = { ...editingSchedule, ready, lead, days, time: roundQuarter(addMinutes(ready, -lead)) };
+  const list = (data?.settings?.schedules || []).filter(x => x.id !== s.id).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
+  closeSheets();
+  await saveSchedules(list);
+});
+$('#schedDelete').addEventListener('click', async () => {
+  const list = (data?.settings?.schedules || []).filter(x => x.id !== editingSchedule.id);
+  closeSheets();
+  await saveSchedules(list);
+});
 
 // ---------- lad ----------
 $$('[data-pct]').forEach(b => b.addEventListener('click', () => {
   const pct = Number(b.dataset.pct);
-  command('charge_limit', { percent: pct }, pct === 100 ? 'Sætte ladegrænsen til 100 %?' : null);
+  command('charge_limit', { percent: pct }, pct === 100 ? 'Sætte ladegrænsen til 100 %?' : null, b);
 }));
-$$('#winBtns button').forEach(b => b.addEventListener('click', () => {
-  windowHours = Number(b.dataset.h);
-  $$('#winBtns button').forEach(x => x.classList.toggle('on', x === b));
-  renderPlan();
-}));
+async function setPlan(body, btn) {
+  vibe(); btn?.classList.add('busy');
+  try {
+    const r = await api('/api/plan', { method: 'POST', body });
+    data = { ...(data || {}), plan: r.plan, easee: r.easee || data?.easee };
+    save(LS.data, data); renderData();
+    toast(body.mode === 'now' ? 'Lader nu' : body.mode === 'off' ? 'Easee styrer selv' : `Plan: færdig inden for ${body.hours} t`, 'ok', 2500);
+  } catch (e) { toast(e.message, 'bad', 4000); }
+  finally { btn?.classList.remove('busy'); }
+}
+$$('#winBtns button').forEach(b => b.addEventListener('click', () => setPlan({ hours: Number(b.dataset.h) }, b)));
+$('#planNow').addEventListener('click', e => setPlan({ mode: 'now' }, e.currentTarget));
+$('#planOff').addEventListener('click', e => setPlan({ mode: 'off' }, e.currentTarget));
 
-// ---------- render ----------
+// ---------- tal der tæller op ----------
+function countTo(el, to, dec = 0, suffix = '') {
+  const from = parseFloat(el.dataset.v || '0') || 0;
+  el.dataset.v = to;
+  const t0 = performance.now(), dur = 900;
+  const stepFn = (t) => {
+    const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.innerHTML = fmt(from + (to - from) * e, dec) + suffix;
+    if (k < 1) requestAnimationFrame(stepFn);
+  };
+  requestAnimationFrame(stepFn);
+}
+
+// ---------- render: bil ----------
 function ago(ts) {
   if (!ts) return 'ukendt';
   const m = Math.round((Date.now() - ts) / 60000);
@@ -449,43 +834,183 @@ function ago(ts) {
   if (h < 24) return h + ' t siden';
   return new Date(ts).toLocaleString('da-DK', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
-function setTile(id, text, warn) { $('#v' + id).textContent = text; $('#t' + id).classList.toggle('warn', !!warn); }
-
-function render() {
+const OPEN_NAMES = { driver: 'førerdør', passenger: 'passagerdør', rearLeft: 'bagdør V', rearRight: 'bagdør H', boot: 'bagklap', bonnet: 'motorhjelm' };
+function renderStatus() {
   if (!status) return;
   const s = status;
   $('#carName').textContent = s.car?.model ? s.car.model.replace('MGS6', 'S6').replace(/^MG\s+MG\b/, 'MG') : 'MG';
   $('#updated').textContent = 'Bilen meldte ind ' + ago(s.statusTime);
+  $('#liveDot').classList.toggle('live', s.statusTime && Date.now() - s.statusTime < 20 * 60e3);
   const ring = $('#ring');
-  ring.style.setProperty('--p', s.soc ?? 0);
+  requestAnimationFrame(() => ring.style.setProperty('--p', s.soc ?? 0));
   ring.classList.toggle('charging', !!s.charging);
-  $('#soc').innerHTML = (s.soc != null ? Math.round(s.soc) : '--') + '<small>%</small>';
-  $('#range').textContent = (s.rangeKm != null ? fmt(s.rangeKm) : '--') + ' km';
-  setTile('Lock', s.locked == null ? '–' : s.locked ? 'Låst' : 'Ulåst', s.locked === false);
-  const winKnown = Object.values(s.windows || {}).some(v => v !== null);
-  setTile('Win', !winKnown ? '–' : s.anyWindowOpen ? 'Åbne' : 'Lukkede', s.anyWindowOpen);
-  const d = s.doors || {};
-  setTile('Door', d.boot ? 'Bagklap åben' : s.anyDoorOpen ? 'Dør åben' : 'Lukkede', s.anyDoorOpen);
+  if (s.soc != null) countTo($('#soc'), Math.round(s.soc), 0, '<small>%</small>');
+  $('#range').textContent = (s.rangeKm != null ? fmt(s.rangeKm) : '–') + ' km';
+  $('#vLock').textContent = s.locked == null ? '–' : s.locked ? 'Låst' : 'Ulåst';
+  $('#tLock').classList.toggle('warn', s.locked === false);
+  const openDoors = Object.entries(s.doors || {}).filter(([, v]) => v).map(([k]) => OPEN_NAMES[k]);
+  const openWins = Object.entries(s.windows || {}).filter(([k, v]) => v && k !== 'sunroof').length;
+  $('#vOpen').textContent = openDoors.length ? (openDoors.length === 1 ? openDoors[0][0].toUpperCase() + openDoors[0].slice(1) : openDoors.length + ' åbne') : openWins ? `${openWins} rude${openWins > 1 ? 'r' : ''} åben` : 'Alt lukket';
+  $('#vOpenSub').textContent = openDoors.length && openWins ? `+ ${openWins} rude${openWins > 1 ? 'r' : ''}` : 'Tryk for detaljer';
+  $('#tOpen').classList.toggle('warn', openDoors.length > 0 || openWins > 0);
   $('#vKm').textContent = s.mileageKm != null ? fmt(s.mileageKm) + ' km' : '–';
+  const ty = Object.values(s.tyresBar || {}).filter(v => v != null);
+  $('#vTyre').textContent = ty.length ? `${fmt(Math.min(...ty), 1)}–${fmt(Math.max(...ty), 1)}` : '–';
+  $('#vTyreSub').textContent = ty.length ? 'bar · tryk for hvert dæk' : '';
+  $('#tTyre').classList.toggle('warn', ty.some(v => v < 2.2));
   const lt = $('#lockToggle');
   lt.querySelector('i').className = 'ti ' + (s.locked ? 'ti-lock-open' : 'ti-lock');
   lt.querySelector('span').textContent = s.locked ? 'Lås op' : 'Lås';
-  const ty = s.tyresBar || {};
-  [['FL', ty.frontLeft], ['FR', ty.frontRight], ['RL', ty.rearLeft], ['RR', ty.rearRight]].forEach(([k, v]) => {
-    $('#ty' + k).textContent = v != null ? fmt(v, 1) + ' bar' : '–';
-  });
-  $('#locFoot').textContent = s.battery12v ? '12V-batteri: ' + fmt(s.battery12v, 1) + ' V' : '';
-  $('#climateState').textContent = s.climateOn ? 'Klima kører' : 'Klima er slukket';
-  $('#steering span').textContent = s.steeringHeat ? 'Rattvarme fra' : 'Rattvarme til';
-  ['left', 'right'].forEach(side => {
-    const lvl = s.seatHeat?.[side];
-    if (lvl != null) $$(`[data-seat="${side}"] button`).forEach(b => b.classList.toggle('on', Number(b.dataset.l) === lvl));
-  });
-  $('#ladSoc').textContent = (s.soc != null ? Math.round(s.soc) : '--') + '%';
-  $('#ladState').textContent = s.charging ? 'Lader' : 'Lader ikke';
+  $('#bilFoot').textContent = s.battery12v ? '12V-batteri: ' + fmt(s.battery12v, 1) + ' V' : '';
+  $('#climateState').innerHTML = s.climateOn ? '<span class="tg"><i class="ti ti-wind"></i> Klima kører</span>' : 'Klima er slukket';
+  $('#ladSoc').textContent = (s.soc != null ? Math.round(s.soc) : '–') + '%';
   $('#limitNow').textContent = s.targetSoc ? 'nu ' + s.targetSoc + '%' : '';
   $$('[data-pct]').forEach(b => b.classList.toggle('on', Number(b.dataset.pct) === s.targetSoc));
+  renderInterior();
+  if ($('#sheet-car').classList.contains('open')) renderCar();
+}
+function renderInterior() {
+  let c = null, t = null;
+  if (status?.interiorTemp != null) { c = status.interiorTemp; t = status.statusTime; }
+  const li = data?.lastInterior;
+  if (li && (!t || li.t > t)) { c = li.c; t = li.t; }
+  $('#inTemp').textContent = c != null ? Math.round(c) + '°' : '–';
+  $('#tempChip').title = c != null ? 'Målt ' + ago(t) + '. Tryk ↻ for frisk måling.' : 'Tryk ↻ øverst for at måle';
+  $('#tempChip').querySelector('span').textContent = c != null ? 'Inde · ' + (Date.now() - t < 3600e3 ? hhmm(t) : ago(t)) : 'Inde';
+}
+
+// ---------- bil set oppefra ----------
+function renderCar() {
+  const s = status || {};
+  const d = s.doors || {}, w = s.windows || {};
+  const set = (id, open, cls = 'open') => { const el = $('#' + id); el.classList.remove('open', 'vent'); if (open) el.classList.add(cls); };
+  set('pDoorDriver', d.driver); set('pDoorPassenger', d.passenger); set('pDoorRearLeft', d.rearLeft); set('pDoorRearRight', d.rearRight);
+  set('pBoot', d.boot); set('pBonnet', d.bonnet);
+  ['Driver', 'Passenger', 'RearLeft', 'RearRight'].forEach(k => set('w' + k, w[k[0].toLowerCase() + k.slice(1)]));
+  $('#carSvg').classList.toggle('locked', !!s.locked);
+  const part = (name, v, open = 'Åben', closed = 'Lukket') => `<div class="part ${v == null ? '' : v ? 'open' : 'closed'}"><span>${name}</span><b>${v == null ? '–' : v ? open : closed}</b></div>`;
+  $('#parts').innerHTML = [
+    part('Førerdør', d.driver), part('Passagerdør', d.passenger), part('Bagdør V', d.rearLeft), part('Bagdør H', d.rearRight),
+    part('Rude VF', w.driver), part('Rude HF', w.passenger), part('Rude VB', w.rearLeft), part('Rude HB', w.rearRight),
+    part('Bagklap', d.boot), part('Motorhjelm', d.bonnet),
+  ].join('');
+  const ty = s.tyresBar || {};
+  const tp = (n, v) => `<div class="part ${v != null && v < 2.2 ? 'open' : ''}"><span>${n}</span><b class="mono">${v != null ? fmt(v, 2) + ' bar' : '–'}</b></div>`;
+  $('#tyres').innerHTML = tp('Venstre for', ty.frontLeft) + tp('Højre for', ty.frontRight) + tp('Venstre bag', ty.rearLeft) + tp('Højre bag', ty.rearRight);
+}
+$$('[data-win]').forEach(b => b.addEventListener('click', async () => {
+  const a = b.dataset.win;
+  if (a !== 'close' && !confirm(a === 'open' ? 'Åbne alle fire ruder helt?' : 'Åbne ruderne lidt for udluftning?')) return;
+  // vis bevægelsen med det samme
+  ['Driver', 'Passenger', 'RearLeft', 'RearRight'].forEach(k => { const el = $('#w' + k); el.classList.remove('open', 'vent'); if (a !== 'close') el.classList.add(a === 'open' ? 'open' : 'vent'); });
+  const ok = await command('windows', { action: a }, null, b);
+  if (!ok) renderCar();
+}));
+
+// ---------- ture ----------
+function renderTrips() {
+  const trips = data?.trips || [];
+  const el = $('#tripList');
+  if (data && !data.features?.storage) { el.innerHTML = `<div class="card empty"><i class="ti ti-database-off"></i>Ture kræver lageret i Cloudflare.</div>`; }
+  else if (!trips.length) { el.innerHTML = `<div class="card empty"><i class="ti ti-route"></i>Ingen ture endnu.<br>Den første kommer, når du har kørt en tur, efter Workeren er sat op.</div>`; }
+  else {
+    el.innerHTML = trips.map((t, i) => `<div class="li" style="--i:${i}">
+      <div class="ic"><i class="ti ti-route"></i></div>
+      <div><div class="t">${dayName(t.start)} · ${hhmm(t.start)}–${hhmm(t.end)}</div><div class="s">${t.usedPct != null ? fmt(t.usedPct, 0) + ' % batteri' : ''}${t.kwh != null ? ' · ' + fmt(t.kwh, 1) + ' kWh' : ''}</div></div>
+      <div class="rv">${fmt(t.km, 1)} km<small>${t.kwhPer100 != null ? fmt(t.kwhPer100, 1) + ' kWh/100' : ''}</small></div></div>`).join('');
+    el.classList.add('stagger');
+  }
+  $('#trKm').textContent = status?.mileageKm != null ? fmt(status.mileageKm) : '–';
+  const wk = trips.filter(t => Date.now() - t.start < 7 * 86400e3).reduce((a, t) => a + t.km, 0);
+  $('#tr7').textContent = trips.length ? fmt(wk) + ' km' : '–';
+  const withE = trips.filter(t => t.kwh != null && t.km > 2);
+  const avg = withE.length ? withE.reduce((a, t) => a + t.kwh, 0) / withE.reduce((a, t) => a + t.km, 0) * 100 : null;
+  $('#trAvg').textContent = avg ? fmt(avg, 1) : '–';
+}
+
+// ---------- render: data fra Workeren ----------
+function renderData() {
+  renderSchedules();
+  renderInterior();
+  const t = data?.trips?.[0];
+  $('#vTrip').textContent = t ? `Sidste tur ${fmt(t.km, 1)} km${t.kwhPer100 ? ' · ' + fmt(t.kwhPer100, 1) + ' kWh/100' : ''}` : 'Tryk for ture';
+  // Easee
+  const es = data?.easee, f = data?.features || {};
+  if (!f.easee) {
+    $('#easeeState').textContent = 'Ikke forbundet';
+    $('#easeeName').textContent = 'Easee-lader';
+    ['#easeePower', '#easeeKwh', '#easeeCost'].forEach(s => $(s).textContent = '–');
+  } else if (es) {
+    $('#easeeName').textContent = es.name || 'Easee-lader';
+    $('#easeeState').innerHTML = `${es.opMode === 3 ? '<span class="tg"><i class="ti ti-bolt"></i></span> ' : ''}${esc(es.opText[0].toUpperCase() + es.opText.slice(1))}`;
+    $('#easeePower').textContent = es.powerKw != null ? fmt(es.powerKw, 1) + ' kW' : '–';
+    $('#easeeKwh').textContent = data.session ? fmt(data.session.kwh, 1) + ' kWh' : es.connected ? fmt(es.sessionKwh, 1) + ' kWh' : '–';
+    $('#easeeCost').textContent = data.session ? kr(data.session.cost) + ' kr' : '–';
+  }
+  if (data?.easeeError) $('#easeeState').innerHTML = `<span class="tr">${esc(data.easeeError.msg)}</span>`;
   renderPlan();
+  renderStats();
+}
+
+function renderPlan() {
+  const out = $('#planOut'), pill = $('#planPill');
+  const f = data?.features || {};
+  const plan = data?.plan, es = data?.easee;
+  $$('#winBtns button').forEach(b => b.classList.toggle('on', plan?.mode === 'smart' && plan.hours === Number(b.dataset.h)));
+  $('#planNow').classList.toggle('on', plan?.mode === 'now');
+  $('#planOff').classList.toggle('on', plan?.mode === 'off');
+  if (!f.storage || !f.easee) {
+    pill.textContent = 'ikke sat op';
+    out.innerHTML = `<div class="sub">${!f.storage ? 'Mangler lageret (KV) og kvarter-trigger i Cloudflare.' : 'Mangler EASEE_USER og EASEE_PASS i Cloudflare.'} Indtil da vises kun et skøn ud fra elpriserne.</div>` + previewPlan();
+    return;
+  }
+  if (!es?.connected) { pill.textContent = 'stik ikke i'; out.innerHTML = `<div class="sub">Sæt stikket i, så laver appen en plan med det samme (standard: ${cfg.defHours === 'off' ? 'Easee styrer' : 'inden for ' + cfg.defHours + ' t'}). Du kan altid vælge om.</div>`; return; }
+  if (!plan) { pill.textContent = 'venter'; out.innerHTML = '<div class="sub">Planen laves ved næste kvarter.</div>'; return; }
+  if (plan.mode === 'now') { pill.textContent = 'lader nu'; out.innerHTML = '<div class="sub">Laderen kører uden pauser, til bilen er fuld til ladegrænsen.</div>'; return; }
+  if (plan.mode === 'off') { pill.textContent = 'Easee styrer'; out.innerHTML = '<div class="sub">Appen blander sig ikke. Easee-laderen følger sine egne indstillinger.</div>'; return; }
+  if (plan.done) { pill.textContent = 'færdig'; out.innerHTML = `<div class="sub tg"><i class="ti ti-circle-check"></i> Bilen har nået ${plan.target || ''} %.</div>`; return; }
+  pill.textContent = 'aktiv';
+  if (plan.note) { out.innerHTML = `<div class="sub ty">${esc(plan.note)}</div>`; return; }
+  const now = Date.now();
+  out.innerHTML = `<div class="sub">${fmt(plan.needKwh, 1)} kWh fra ${Math.round(plan.soc)} % til ${plan.target} % · færdig senest ${hhmm(plan.deadline)}</div>
+    <div class="plan stagger">${(plan.slots || []).map((s, i) => `<div class="p ${now >= s.start && now < s.end ? 'now' : ''}" style="--i:${i}"><span>${dayName(s.start).split(' ')[0]} ${hhmm(s.start)}–${hhmm(s.end)}</span><span>${kr(s.cost)} kr</span></div>`).join('')}</div>
+    <div class="spread" style="margin-top:10px"><span class="sub">Anslået pris</span><span class="mono" style="font-size:18px">${kr(plan.estCost)} kr</span></div>
+    ${plan.avgPrice ? `<div class="sub">Sparer ca. ${kr(plan.avgPrice * plan.needKwh - plan.estCost)} kr mod at lade med det samme.</div>` : ''}
+    ${plan.short ? '<div class="sub ty" style="margin-top:6px">Tidsrummet er for kort til at nå grænsen, så den lader hele vejen.</div>' : ''}`;
+}
+
+function previewPlan() {
+  if (!status?.soc || !prices) { loadPrices(); return ''; }
+  const target = status.targetSoc || num(cfg.homeLimit) || 80, cap = num(cfg.cap), kw = num(cfg.kw) || 11;
+  if (!cap) return '<div class="sub" style="margin-top:6px">Skriv batteristørrelsen i indstillinger for at se et skøn.</div>';
+  const kwh = Math.max(0, (target - status.soc) / 100 * cap);
+  const hrs = hourList().filter(h => h.t.getTime() + 3600e3 > Date.now() && h.t.getTime() < Date.now() + num(cfg.defHours === 'off' ? 12 : cfg.defHours) * 3600e3).sort((a, b) => a.price - b.price);
+  let left = kwh / kw, cost = 0;
+  for (const h of hrs) { if (left <= 0) break; const u = Math.min(1, left); cost += u * kw * h.price; left -= u; }
+  return `<div class="sub" style="margin-top:6px">Skøn: ${fmt(kwh, 1)} kWh til ${target} % for ca. ${kr(cost)} kr.</div>`;
+}
+
+function renderStats() {
+  const months = data?.months || {};
+  const keys = Object.keys(months).sort();
+  const mk = new Date().toISOString().slice(0, 7);
+  const m = months[mk] || { kwh: 0, cost: 0 };
+  $('#statMonth').textContent = new Date().toLocaleDateString('da-DK', { month: 'long', year: 'numeric' });
+  if (!data?.features?.storage) { ['#stKwh', '#stKr', '#stAvg'].forEach(s => $(s).textContent = '–'); }
+  else {
+    $('#stKwh').textContent = fmt(m.kwh, 1); $('#stKr').textContent = fmt(m.cost, 0); $('#stAvg').textContent = m.kwh ? kr(m.cost / m.kwh) : '–';
+  }
+  const last6 = keys.slice(-6);
+  const max = Math.max(1, ...last6.map(k => months[k].cost));
+  $('#mbars').innerHTML = last6.length ? last6.map(k => `<div class="m"><span style="height:${Math.max(4, months[k].cost / max * 70)}px"></span>${new Date(k + '-15').toLocaleDateString('da-DK', { month: 'short' }).replace('.', '')}</div>`).join('')
+    : '<div class="sub" style="align-self:center;width:100%;text-align:center">Statistikken fyldes op, når du lader med Easee.</div>';
+  const ss = data?.sessions || [];
+  $('#sessions').innerHTML = ss.length ? ss.slice(0, 12).map((s, i) => `<div class="li" style="--i:${i}">
+      <div class="ic"><i class="ti ti-plug-connected"></i></div>
+      <div><div class="t">${dayName(s.start)}</div><div class="s">${hhmm(s.start)}–${hhmm(s.end)}${s.socStart != null && s.socEnd != null ? ` · ${Math.round(s.socStart)}→${Math.round(s.socEnd)} %` : ''}</div></div>
+      <div class="rv">${kr(s.cost)} kr<small>${fmt(s.kwh, 1)} kWh${s.avg ? ' · ' + kr(s.avg) : ''}</small></div></div>`).join('')
+    : `<div class="card empty"><i class="ti ti-chart-histogram"></i>Ingen opladninger registreret endnu.</div>`;
+  $('#sessions').classList.add('stagger');
 }
 
 // ---------- bannere ----------
@@ -498,12 +1023,11 @@ function showError(msg) {
   $('#banners').prepend(el);
 }
 function clearError() { $('#errBanner')?.remove(); }
-
 function reminder() {
   const m = /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/.exec(cfg.remind || '');
   if (!m) return;
   const now = new Date();
-  let due = new Date(now.getFullYear(), Number(m[2]) - 1, Number(m[1]), 23, 59);
+  const due = new Date(now.getFullYear(), Number(m[2]) - 1, Number(m[1]), 23, 59);
   const daysLeft = Math.ceil((due - now) / 86400000);
   const key = 'remind-' + now.getFullYear();
   if (daysLeft < 0 || daysLeft > 7 || load(LS.dismiss, {})[key]) return;
@@ -515,18 +1039,14 @@ function reminder() {
   $('#banners').append(el);
 }
 
-// ---------- elpriser (elpriser.org) ----------
-const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
-const supplierAdd = () => num(cfg.ore) / 100 * 1.25; // kr/kWh inkl. moms
-
+// ---------- elpriser ----------
+const supplierAdd = () => num(cfg.ore) / 100 * 1.25;
 async function loadPrices(force = false) {
   const mode = /^\d{13}$/.test(cfg.gln) ? 'net_inkl_alt' : 'inkl_alt';
   const cacheKey = `${cfg.area}|${mode}|${cfg.gln}`;
   const cached = load(LS.prices, null);
-  if (!force && cached && cached.key === cacheKey && Date.now() - cached.at < 3600e3) {
-    prices = cached.data; renderPrices(mode); renderPlan(); return;
-  }
   if (cached && cached.key === cacheKey) { prices = cached.data; renderPrices(mode); }
+  if (!force && cached && cached.key === cacheKey && Date.now() - cached.at < 3600e3) return;
   try {
     const q = new URLSearchParams({ area: cfg.area, mode });
     if (mode.startsWith('net_')) q.set('gln', cfg.gln);
@@ -534,126 +1054,117 @@ async function loadPrices(force = false) {
     if (!res.ok) throw new Error('Elpriser svarede ' + res.status);
     prices = await res.json();
     save(LS.prices, { key: cacheKey, at: Date.now(), data: prices });
-    renderPrices(mode); renderPlan();
+    renderPrices(mode);
+    if (currentView === 'lad') renderPlan();
   } catch (e) {
-    if (!prices) $('#days').innerHTML = `<div class="empty"><i class="ti ti-cloud-off"></i>Kunne ikke hente elpriser lige nu.</div>`;
+    if (!prices) $('#days').innerHTML = `<div class="card empty"><i class="ti ti-cloud-off"></i>Kunne ikke hente elpriser lige nu.</div>`;
   }
 }
-
 function hourList() {
-  // flad liste af {t: Date, price, forecast}
   const out = [];
-  for (const d of prices?.days || []) {
-    for (const p of d.prices || []) {
-      if (p.price == null) continue;
-      const [y, mo, da] = d.date.split('-').map(Number);
-      out.push({ t: new Date(y, mo - 1, da, p.hour), price: p.price + supplierAdd(), forecast: d.type === 'forecast', min: p.min, max: p.max });
-    }
+  for (const d of prices?.days || []) for (const p of d.prices || []) {
+    if (p.price == null) continue;
+    const [y, mo, da] = d.date.split('-').map(Number);
+    out.push({ t: new Date(y, mo - 1, da, p.hour), price: p.price + supplierAdd(), forecast: d.type === 'forecast' });
   }
   return out;
 }
-
+// grøn/gul/rød i forhold til dagens egne priser (laveste, midterste og højeste tredjedel)
+function classer(values) {
+  const s = [...values].sort((a, b) => a - b);
+  const lo = s[Math.floor(s.length / 3)], hi = s[Math.floor(s.length * 2 / 3)];
+  return (v) => v <= lo ? 'g' : v >= hi ? 'r' : 'y';
+}
+let selectedHour = null;
 function renderPrices(mode) {
   if (!prices?.days?.length) return;
-  const net = mode.startsWith('net_');
-  $('#priceLabel').textContent = 'Elpris nu';
-  $('#priceUnit').textContent = 'kr/kWh inkl. moms' + (net ? ', nettarif' : ', ekskl. nettarif') + (num(cfg.ore) ? ' og tillæg' : '');
-  const today = prices.days[0];
+  const net = (mode || '').startsWith('net_');
   const add = supplierAdd();
-  const list = (today.prices || []).filter(p => p.price != null).map(p => ({ h: p.hour, v: p.price + add }));
+  const dayIdx = Math.min(priceDay, prices.days.length - 1);
+  const d = prices.days[dayIdx];
+  const tomorrowMissing = priceDay === 1 && (!prices.days[1] || prices.days[1].type === 'forecast');
+  $$('#dayTabs button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === priceDay));
+  const list = (d.prices || []).filter(p => p.price != null).map(p => ({ h: p.hour, v: p.price + add }));
+  const cls = classer(list.map(p => p.v));
   const hNow = new Date().getHours();
-  const nowP = list.find(p => p.h === hNow);
-  $('#priceNow').textContent = nowP ? kr(nowP.v) : '–';
+  const isToday = priceDay === 0;
+  const nowP = isToday ? list.find(p => p.h === hNow) : null;
+  const sel = selectedHour != null ? list.find(p => p.h === selectedHour) : null;
+  const shown = sel || nowP;
+  $('#priceLabel').textContent = sel ? `Kl. ${String(sel.h).padStart(2, '0')}–${String(sel.h + 1).padStart(2, '0')}` : isToday ? 'Pris nu' : 'Gennemsnit i morgen';
+  const avg = list.reduce((a, b) => a + b.v, 0) / (list.length || 1);
+  $('#priceNow').innerHTML = shown ? `<span class="t${cls(shown.v)}">${kr(shown.v)}</span>` : kr(avg);
+  $('#priceUnit').textContent = 'kr/kWh inkl. moms' + (net ? ', nettarif' : ', ekskl. nettarif') + (num(cfg.ore) ? ' og tillæg' : '') + (tomorrowMissing ? ' · prognose (rigtige priser kommer ca. kl. 13)' : '');
   if (list.length) {
-    const min = list.reduce((a, b) => (b.v < a.v ? b : a));
-    $('#priceMin').textContent = kr(min.v);
-    $('#priceMinAt').textContent = 'kl. ' + String(min.h).padStart(2, '0');
-    const max = Math.max(...list.map(p => p.v));
-    const cheap = [...list].sort((a, b) => a.v - b.v).slice(0, 4).map(p => p.h);
-    $('#bars').innerHTML = list.map(p => `<div class="b${cheap.includes(p.h) ? ' cheap' : ''}${p.h === hNow ? ' now' : ''}" style="height:${Math.max(3, (p.v / max) * 100)}%" title="${String(p.h).padStart(2, '0')}: ${kr(p.v)} kr"></div>`).join('');
+    const min = list.reduce((a, b) => (b.v < a.v ? b : a)), max = list.reduce((a, b) => (b.v > a.v ? b : a));
+    $('#priceMin').textContent = `${kr(min.v)}`; $('#priceMin').title = 'kl. ' + min.h;
+    $('#priceMax').textContent = `${kr(max.v)}`;
+    const top = Math.max(...list.map(p => p.v));
+    $('#bars').innerHTML = list.map((p, i) => `<div class="b ${cls(p.v)}${isToday && p.h < hNow ? ' past' : ''}${isToday && p.h === hNow ? ' now' : ''}${p.h === selectedHour ? ' sel' : ''}" data-h="${p.h}" style="--i:${i};height:${Math.max(3, (p.v / top) * 100)}%"></div>`).join('');
+    $$('#bars .b').forEach(b => b.addEventListener('click', () => { const h = Number(b.dataset.h); selectedHour = selectedHour === h ? null : h; vibe(5); renderPrices(mode); }));
+    const top2 = top;
+    $('#hours').innerHTML = list.map(p => `<div class="hr${isToday && p.h === hNow ? ' now' : ''}${isToday && p.h < hNow ? ' past' : ''}"><span>${String(p.h).padStart(2, '0')}–${String((p.h + 1) % 24).padStart(2, '0')}</span><span class="bar ${cls(p.v)}" style="width:${Math.max(6, p.v / top2 * 100)}%"></span><span class="pr t${cls(p.v)}">${kr(p.v)}</span></div>`).join('');
   }
-  const days = prices.days.map(d => {
-    const ps = (d.prices || []).filter(p => p.price != null).map(p => p.price + add);
+  // ugen
+  const days = prices.days.map(day => {
+    const ps = (day.prices || []).filter(p => p.price != null).map(p => ({ h: p.hour, v: p.price + add }));
     if (!ps.length) return null;
-    const avg = ps.reduce((a, b) => a + b, 0) / ps.length;
-    return { d, avg, min: Math.min(...ps), max: Math.max(...ps) };
+    const avg = ps.reduce((a, b) => a + b.v, 0) / ps.length;
+    // billigste sammenhængende 4 timer
+    let best = null;
+    for (let i = 0; i + 4 <= ps.length; i++) { const a = ps.slice(i, i + 4).reduce((s, x) => s + x.v, 0) / 4; if (!best || a < best.a) best = { a, h: ps[i].h }; }
+    return { day, ps, avg, min: Math.min(...ps.map(p => p.v)), best };
   }).filter(Boolean);
-  const gMax = Math.max(...days.map(x => x.max)), gMin = Math.min(...days.map(x => x.min));
-  const bestFc = days.reduce((a, b) => (b.min < a.min ? b : a));
-  $('#days').innerHTML = days.map(x => {
-    const dt = new Date(x.d.date + 'T12:00');
-    const name = dt.toLocaleDateString('da-DK', { weekday: 'short' }).replace('.', '');
-    const left = ((x.min - gMin) / (gMax - gMin || 1)) * 100, width = Math.max(4, ((x.max - x.min) / (gMax - gMin || 1)) * 100);
-    const fc = x.d.type === 'forecast';
-    return `<div class="day${x === bestFc ? ' best' : ''}"><div class="nm">${name}<div class="sub" style="font-size:11px">${dt.getDate()}/${dt.getMonth() + 1}</div></div>
-      <div class="meter"><span class="${fc ? 'fc' : ''}" style="left:${left}%;width:${width}%"></span></div>
-      <div class="pr">${kr(x.min)}<small>gns ${kr(x.avg)}</small></div></div>`;
+  const wcls = classer(days.map(x => x.avg));
+  const gMax = Math.max(...days.flatMap(x => x.ps.map(p => p.v)));
+  $('#days').innerHTML = days.map((x, i) => {
+    const dt = new Date(x.day.date + 'T12:00');
+    const name = i === 0 ? 'I dag' : i === 1 ? 'I morgen' : dt.toLocaleDateString('da-DK', { weekday: 'short' }).replace('.', '');
+    const fc = x.day.type === 'forecast';
+    const c = classer(x.ps.map(p => p.v));
+    return `<div class="day d${wcls(x.avg)}" style="--i:${i}"><div class="nm">${name}<small>${dt.getDate()}/${dt.getMonth() + 1}${fc ? ' · prognose' : ''}</small></div>
+      <div class="spark${fc ? ' fc' : ''}">${x.ps.map(p => `<span class="${c(p.v)}" style="height:${Math.max(6, p.v / gMax * 100)}%"></span>`).join('')}</div>
+      <div class="pr t${wcls(x.avg)}">${kr(x.avg)}<small>snit</small></div>
+      ${x.best ? `<div class="best"><i class="ti ti-bolt"></i>Bedst at lade ${String(x.best.h).padStart(2, '0')}–${String((x.best.h + 4) % 24).padStart(2, '0')} · ${kr(x.best.a)} kr/kWh</div>` : ''}</div>`;
   }).join('');
-  $('#fcPill').textContent = days.some(x => x.d.type === 'forecast') ? 'stribet = prognose' : 'faktiske priser';
-  $('#priceFoot').innerHTML = `Laveste pris pr. dag, med spændet fra billigst til dyrest. Priser og ugeprognose: <a href="https://elpriser.org" target="_blank" rel="noopener">elpriser.org</a> (spotpris fra Energinet/Nord Pool). Prognosen er et bud, ikke en garanti.` + (net ? '' : ' Tilføj dit netselskab i indstillinger for at få nettariffen med.');
+  $('#days').classList.add('stagger');
+  $('#fcPill').textContent = days.some(x => x.day.type === 'forecast') ? 'blegere = prognose' : 'faktiske priser';
+  $('#priceFoot').innerHTML = `Farverne viser billig (grøn), middel (gul) og dyr (rød) i forhold til samme dag. Ugens farvekant viser dagen i forhold til resten af ugen. Priser og prognose: <a href="https://elpriser.org" target="_blank" rel="noopener">elpriser.org</a>. Prognosen er et bud, ikke en garanti.` + (net ? '' : ' Tilføj dit netselskab i indstillinger for at få nettariffen med.');
 }
-
-// ---------- smart ladeplan (forhåndsvisning) ----------
-function renderPlan() {
-  const out = $('#planOut');
-  if (!windowHours) return;
-  if (!status || status.soc == null) { out.textContent = 'Mangler bilens batteristatus.'; return; }
-  if (!prices) { out.textContent = 'Henter elpriser…'; loadPrices(); return; }
-  const target = status.targetSoc || num(cfg.homeLimit) || 80;
-  const cap = num(cfg.cap), kw = num(cfg.kw) || 11;
-  if (!cap) { out.innerHTML = 'Skriv bilens batteristørrelse i indstillinger, så kan planen regnes ud.'; return; }
-  const kwh = Math.max(0, (target - status.soc) / 100 * cap);
-  if (kwh < 0.5) { out.textContent = `Bilen er allerede på ${Math.round(status.soc)} % (grænse ${target} %). Ingen ladning nødvendig.`; return; }
-  const needH = kwh / kw;
-  const now = new Date(), end = new Date(now.getTime() + windowHours * 3600e3);
-  const hours = hourList().filter(h => h.t.getTime() + 3600e3 > now.getTime() && h.t < end);
-  if (!hours.length) { out.textContent = 'Ingen priser for det tidsrum endnu.'; return; }
-  const sorted = [...hours].sort((a, b) => a.price - b.price);
-  let left = needH; const pick = [];
-  for (const h of sorted) { if (left <= 0) break; const use = Math.min(1, left); pick.push({ ...h, use }); left -= use; }
-  pick.sort((a, b) => a.t - b.t);
-  const blocks = [];
-  for (const p of pick) {
-    const last = blocks[blocks.length - 1];
-    const startMs = p.t.getTime(), endMs = startMs + p.use * 3600e3;
-    if (last && Math.abs(last.end - startMs) < 1000) { last.end = endMs; last.cost += p.price * p.use * kw; }
-    else blocks.push({ start: startMs, end: endMs, cost: p.price * p.use * kw, fc: p.forecast });
-  }
-  const t = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
-  const total = blocks.reduce((a, b) => a + b.cost, 0);
-  const avgAll = hours.reduce((a, b) => a + b.price, 0) / hours.length;
-  const short = left > 0.01;
-  out.innerHTML = `<div class="sub">${fmt(kwh, 1)} kWh op til ${target} % · ca. ${fmt(needH, 1)} timer ved ${fmt(kw)} kW</div>
-    <div class="plan">${blocks.map(b => `<div class="p"><span>${t(b.start)}–${t(b.end)}</span><span>${kr(b.cost)} kr</span></div>`).join('')}</div>
-    <div class="row" style="justify-content:space-between;margin-top:10px"><span class="sub">Anslået pris</span><span class="mono" style="font-size:18px">${kr(total)} kr</span></div>
-    <div class="sub" style="margin-top:4px">Sparer ca. ${kr(avgAll * kwh - total)} kr mod at lade på et tilfældigt tidspunkt.</div>
-    ${short ? '<div class="sub" style="color:var(--warn);margin-top:6px">Tidsrummet er for kort til at nå ladegrænsen.</div>' : ''}`;
-}
+$$('#dayTabs button').forEach(b => b.addEventListener('click', () => { priceDay = Number(b.dataset.d); selectedHour = null; vibe(6); loadPrices(); renderPrices(/^\d{13}$/.test(cfg.gln) ? 'net_inkl_alt' : 'inkl_alt'); }));
 
 // ---------- indstillinger ----------
-const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit' };
+const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit', defHours: 'sDefHours' };
 function openSettings() {
+  const ws = data?.settings;
+  if (ws) {
+    if (!cfg.cap && ws.capKwh) cfg.cap = String(ws.capKwh);
+    if (ws.smart) cfg.defHours = ws.smart.enabled === false ? 'off' : String(ws.smart.defaultHours || 12);
+  }
   Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
   if (cfg.netName) $('#netHint').textContent = 'Netselskab: ' + cfg.netName;
   $('#setupBox').style.display = cfg.url && cfg.key ? 'none' : '';
-  $('#sheet').classList.add('open');
-  document.body.classList.add('locked');
+  openSheet('settings');
 }
-function closeSettings() { $('#sheet').classList.remove('open'); document.body.classList.remove('locked'); }
 $('#settingsBtn').addEventListener('click', openSettings);
-$('#sheetClose').addEventListener('click', closeSettings);
-$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSettings(); });
-$('#saveSettings').addEventListener('click', () => {
+$('#saveSettings').addEventListener('click', async () => {
   const before = cfg.url + cfg.key;
   Object.entries(F).forEach(([k, id]) => { cfg[k] = $('#' + id).value.trim(); });
   save(LS.cfg, cfg);
-  closeSettings();
+  closeSheets();
   toast('Gemt', 'ok', 1500);
-  if (cfg.url + cfg.key !== before) loadStatus(false);
+  if (cfg.url + cfg.key !== before) { loadStatus(false); loadData(true); }
   loadPrices(true);
-  render();
+  try {
+    await api('/api/settings', { method: 'POST', body: {
+      area: cfg.area, gln: cfg.gln, supplierOre: num(cfg.ore), capKwh: num(cfg.cap), kw: num(cfg.kw) || 11, homeLimit: num(cfg.homeLimit) || 80,
+      smart: cfg.defHours === 'off' ? { enabled: false } : { enabled: true, defaultHours: Number(cfg.defHours) || 12 },
+    } });
+  } catch {}
+  renderStatus(); renderData();
 });
-// ---------- opsætningslink ----------
+
+// opsætningslink
 const b64u = { enc: (o) => btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
   dec: (t) => JSON.parse(decodeURIComponent(escape(atob(t.replace(/-/g, '+').replace(/_/g, '/'))))) };
 function readSetup(text) {
@@ -661,12 +1172,7 @@ function readSetup(text) {
   if (!m) return null;
   try { const o = b64u.dec(m[1]); return o.u && o.k ? o : null; } catch { return null; }
 }
-function applySetup(o) {
-  cfg.url = o.u; cfg.key = o.k;
-  if (o.g) cfg.gln = o.g;
-  if (o.a) cfg.area = o.a;
-  save(LS.cfg, cfg);
-}
+function applySetup(o) { cfg.url = o.u; cfg.key = o.k; if (o.g) cfg.gln = o.g; if (o.a) cfg.area = o.a; save(LS.cfg, cfg); }
 $('#useSetup').addEventListener('click', () => {
   const o = readSetup($('#sSetup').value);
   const h = $('#setupHint');
@@ -674,22 +1180,20 @@ $('#useSetup').addEventListener('click', () => {
   applySetup(o);
   Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
   h.className = 'hint ok'; h.textContent = 'Opsat. Henter bilens status…';
-  loadStatus(false); loadPrices(true);
-  setTimeout(closeSettings, 900);
+  loadStatus(false); loadData(); loadPrices(true);
+  setTimeout(closeSheets, 900);
 });
 $('#shareSetup').addEventListener('click', async () => {
   const url = $('#sUrl').value.trim() || cfg.url, key = $('#sKey').value.trim() || cfg.key;
   if (!url || !key) { toast('Udfyld Worker-adresse og nøgle først', 'bad', 3000); return; }
   const link = location.origin + location.pathname + '#setup=' + b64u.enc({ u: url, k: key, g: cfg.gln || undefined, a: cfg.area });
-  const text = 'Åbn linket for at sætte MG-appen op på din telefon:';
-  try {
-    if (navigator.share) { await navigator.share({ title: 'MG-app', text, url: link }); return; }
-  } catch (e) { if (e.name === 'AbortError') return; }
+  try { if (navigator.share) { await navigator.share({ title: 'MG-app', text: 'Åbn linket for at sætte MG-appen op på din telefon:', url: link }); return; } }
+  catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(link); toast('Linket er kopieret – send det på SMS', 'ok', 3500); }
   catch { prompt('Kopiér linket:', link); }
 });
 
-// ---------- netselskab ----------
+// netselskab
 async function checkGln(gln) {
   const h = $('#netHint');
   if (!gln) return;
@@ -722,18 +1226,14 @@ $('#findNet').addEventListener('click', async () => {
   hint.textContent = 'Slår netselskab op…';
   try {
     const { lat, lon } = status.location;
-    const r = await fetch(`https://elpriser.org/api/supplierlookup?lat=${lat}&lng=${lon}`);
-    const j = await r.json();
+    const j = await (await fetch(`https://elpriser.org/api/supplierlookup?lat=${lat}&lng=${lon}`)).json();
     if (!j.name) throw new Error('intet navn');
     cfg.netName = j.name;
     let gln = KNOWN_NET[j.name.toUpperCase()];
-    if (!gln) {
-      for (const name of [...new Set([j.name, titleCase(j.name), j.name.toUpperCase()])]) {
-        const f = encodeURIComponent(JSON.stringify({ ChargeOwner: [name] }));
-        const r2 = await fetch(`https://api.energidataservice.dk/dataset/DatahubPricelist?filter=${f}&limit=1&columns=GLN_Number`);
-        gln = (await r2.json()).records?.[0]?.GLN_Number;
-        if (gln) break;
-      }
+    if (!gln) for (const name of [...new Set([j.name, titleCase(j.name), j.name.toUpperCase()])]) {
+      const f = encodeURIComponent(JSON.stringify({ ChargeOwner: [name] }));
+      gln = (await (await fetch(`https://api.energidataservice.dk/dataset/DatahubPricelist?filter=${f}&limit=1&columns=GLN_Number`)).json()).records?.[0]?.GLN_Number;
+      if (gln) break;
     }
     if (gln) { $('#sGln').value = gln; await checkGln(gln); }
     else { hint.className = 'hint bad'; hint.textContent = `Netselskab: ${j.name}. GLN-nummeret blev ikke fundet automatisk – se din elregning.`; }
@@ -747,23 +1247,28 @@ if (incoming) {
   history.replaceState(null, '', location.pathname + '#bil');
   setTimeout(() => toast('Appen er sat op på denne telefon', 'ok', 3500), 300);
 }
-setTemp(cfg.temp);
-render();
+renderDepart();
+renderStatus();
+if (data) renderData();
 reminder();
 const startView = (location.hash || '#bil').slice(1);
-if (['bil', 'klima', 'lad', 'pris'].includes(startView)) show(startView);
+show(VIEWS.includes(startView) ? startView : 'bil');
+requestAnimationFrame(moveDockPill);
 if (!cfg.url || !cfg.key) { openSettings(); $('#updated').textContent = 'Skriv Worker-adresse og nøgle'; }
 else {
   loadStatus(false);
+  loadData(false);
   const action = new URLSearchParams(location.search).get('action');
   if (action) {
     history.replaceState(null, '', location.pathname + location.hash);
-    if (action === 'climate') command('climate_start', { temp: cfg.temp }, `Forvarm bilen til ${cfg.temp}°?`);
+    if (action === 'climate' && confirm(`Gør bilen klar til afgang (${departSummary()})?`)) depart();
     if (action === 'lock') command('lock', {}, 'Lås bilen?');
   }
 }
-setInterval(() => { if (document.visibilityState === 'visible' && cfg.url) loadStatus(false); }, 120000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) loadStatus(false); });
+setInterval(() => { if (document.visibilityState === 'visible' && cfg.url) { loadStatus(false); loadData(currentView === 'lad'); } }, 120000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) { loadStatus(false); loadData(currentView === 'lad'); }
+});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

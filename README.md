@@ -17,6 +17,13 @@ MG kan ændre deres API, og så kan dele holde op med at virke.
    - `MG_USER` – e-mail på den ekstra iSMART-konto
    - `MG_PASS` – adgangskoden
    - `ACCESS_KEY` – langt, hemmeligt kodeord
+   - `EASEE_USER` / `EASEE_PASS` – login til Easee-appen (til smart opladning og statistik)
+4. **Lager:** Storage & databases → Workers KV → opret `MG_DATA`. Workeren → Settings → Bindings → KV namespace, variabelnavn `DATA`.
+5. **Kvarter-trigger:** Workeren → Settings → Trigger Events → Cron `*/15 * * * *`.
+
+Hvert kvarter læser Workeren bilens seneste status fra MG's servere (vækker ikke bilen),
+fører turlog, starter planlagt "Klar til afgang", måler Easee-energien og pauser/starter
+laderen efter den billigste plan.
 
 ### 2. App (GitHub Pages)
 Repo → **Settings → Pages** → Source: *Deploy from a branch* → `main` / `(root)`.
@@ -33,17 +40,23 @@ aldrig i repoet, som er offentligt.
 | GET | `/api/status` | Seneste kendte status (vækker ikke bilen) |
 | POST | `/api/refresh` | Vækker bilen og henter frisk status |
 | POST | `/api/command` | `{ "cmd": "lock" }` osv. |
+| POST | `/api/depart` | "Klar til afgang" med gemte klimavalg |
+| GET | `/api/data` | Indstillinger, ladeplan, Easee, ture, statistik (`?live=1` = frisk Easee) |
+| POST | `/api/settings` | Gem indstillinger (delvist) |
+| POST | `/api/plan` | `{ "hours": 6\|12\|18\|24 }` eller `{ "mode": "now"\|"off" }` |
+| POST | `/api/tick` | Kør kvarterets opgaver med det samme (test) |
 | GET | `/api/raw` | Rå MG-data til fejlsøgning |
 
 Kommandoer: `lock`, `unlock`, `climate_start {temp}`, `climate_stop`, `defrost`, `rear_defrost {on}`,
 `seat_heat {side, level}`, `steering_heat {on}`, `windows {action: close|vent|open}`,
 `tailgate_open`, `tailgate_close`, `find`, `find_stop`, `charge_start`, `charge_stop`,
-`charge_limit {percent}`.
+`charge_limit {percent}`, `battery_heat {on}`.
+
+MG S6 kan kun styre alle fire ruder samlet (luk / udluft / åbn).
 
 ## Datakilder
 - Elpriser og ugeprognose: [elpriser.org](https://elpriser.org) (spotpris fra Energinet / Nord Pool)
 - Netselskab-opslag: elpriser.org + Energinets Energi Data Service
 
 ## Næste trin
-- Easee-styring: start/pause efter den billigste plan (Worker med cron)
 - Elselskabets tillæg automatisk fra elpris.dk
