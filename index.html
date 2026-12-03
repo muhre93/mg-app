@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0F6496">
+<meta name="theme-color" content="#0B4673">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MG">
@@ -106,10 +106,10 @@ button.tile::after{content:"\ea61";font-family:'tabler-icons';position:absolute;
 .view{display:none}
 .view.active{display:block;animation:viewIn .38s var(--ease)}
 .view.active.from-left{animation-name:viewInL}
-@keyframes viewIn{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
-@keyframes viewInL{from{opacity:0;transform:translateX(-18px)}to{opacity:1;transform:none}}
+@keyframes viewIn{from{transform:translateX(14px)}to{transform:none}}
+@keyframes viewInL{from{transform:translateX(-14px)}to{transform:none}}
 .stagger>*{animation:rise .45s var(--ease) both;animation-delay:calc(var(--i,0)*40ms)}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes rise{from{transform:translateY(6px)}}
 nav.dock{position:fixed;left:0;right:0;bottom:0;background:rgba(12,26,56,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 8px calc(8px + var(--safe-b));display:flex;justify-content:center;z-index:20}
 nav.dock .in{display:flex;justify-content:space-around;max-width:520px;width:100%;position:relative}
 nav.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--dim);min-width:64px;min-height:48px;justify-content:center;transition:color .25s;position:relative;z-index:1}
@@ -248,8 +248,8 @@ body.locked{overflow:hidden}
 /* ================= Glas over havet ================= */
 :root{
   --bg:#0A3A66; --text:#FFFFFF; --muted:rgba(255,255,255,.80); --dim:rgba(255,255,255,.62);
-  --card:rgba(255,255,255,.13); --card2:rgba(255,255,255,.18); --line:rgba(255,255,255,.32);
-  --btn:rgba(255,255,255,.15); --btn-line:rgba(255,255,255,.38);
+  --card:rgba(255,255,255,.11); --card2:rgba(255,255,255,.16); --line:rgba(255,255,255,.28);
+  --btn:rgba(255,255,255,.14); --btn-line:rgba(255,255,255,.34);
   --on-bg:rgba(255,255,255,.92); --on-line:#FFFFFF;
   --accent:#BFE0FF; --accent-2:#D9ECFF; --pearl:#FFFFFF; --accent-bg:rgba(255,255,255,.18); --accent-line:rgba(255,255,255,.45);
   --ink:#082A55;
@@ -257,12 +257,12 @@ body.locked{overflow:hidden}
   --sheen:linear-gradient(120deg,#FFFFFF 0%,#F2F8FF 55%,#D6EAFF 100%);
   --glass-blur:blur(16px) saturate(140%);
 }
-html{background:#062448}
-body{background:linear-gradient(180deg,#0F6496 0%,#0B4A80 34%,#083766 62%,#062448 100%) fixed;}
+html{background:#072E54}
+body{background:linear-gradient(180deg,#0B4673 0%,#093A64 40%,#072E54 75%,#062648 100%) fixed;}
 body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
-body::before{background:#1477AE;opacity:.55;clip-path:ellipse(95% 30% at 85% -4%)}
-body::after{background:#04193A;opacity:.75;clip-path:ellipse(85% 26% at 8% 104%)}
-.card,.tile,.btn,.iconbtn,.li,.day,.stat,.heat,.part,.chip,.tempchip,.toggle .sw,.banner,.plan .p{-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+body::before{background:#0E5384;opacity:.35;clip-path:ellipse(95% 30% at 85% -4%)}
+body::after{background:#041D40;opacity:.45;clip-path:ellipse(85% 26% at 8% 104%)}
+/* kort og knapper uden backdrop-blur: blur slås fra mens en fane toner ind og gav farveskift */
 .card,.tile,.li,.day,.stat,.part,.tempchip{background:var(--card);border-color:var(--line)}
 .tile.warn,.banner{border-color:rgba(255,210,94,.7)}
 .btn,.iconbtn,.chip{background:var(--btn);border-color:var(--btn-line);color:#fff}
@@ -300,7 +300,8 @@ body::after{background:#04193A;opacity:.75;clip-path:ellipse(85% 26% at 8% 104%)
 nav.dock{left:12px;right:12px;bottom:calc(10px + var(--safe-b));border-radius:24px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.38);padding:6px;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);box-shadow:0 10px 30px rgba(2,16,40,.35)}
 nav.dock button{color:rgba(255,255,255,.75)}
 nav.dock button.active{color:var(--ink)}
-nav.dock .pill-bg{background:#fff;top:3px;height:48px;width:64px;border-radius:18px}
+nav.dock .pill-bg{background:#fff;top:3px;height:48px;width:72px;border-radius:18px;transition:transform .35s cubic-bezier(.25,.8,.25,1)}
+nav.dock button.active i{transform:none}
 body{padding-bottom:calc(100px + var(--safe-b))}
 .toast{bottom:calc(104px + var(--safe-b))}
 .hr.now{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
@@ -505,6 +506,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
   <div class="spread"><h2>Døre, ruder og dæk</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
 
   <div class="parts" id="parts" style="margin-top:14px"></div>
+  <div class="sub" id="assumedNote" style="margin-top:8px;font-size:12px"></div>
   <div class="section-t">Ruder</div>
   <div class="grid3">
     <button class="btn sm" data-win="close"><i class="ti ti-arrow-bar-to-up"></i> Luk</button>
@@ -563,6 +565,15 @@ body{padding-bottom:calc(100px + var(--safe-b))}
   <div class="field"><label for="sUrl">Worker-adresse</label><input id="sUrl" inputmode="url" placeholder="https://mg-test.muhre93.workers.dev"></div>
   <div class="field"><label for="sKey">Adgangsnøgle (ACCESS_KEY)</label><input id="sKey" type="password" autocomplete="off"></div>
 
+  <div class="section-t">Opdatering</div>
+  <div class="field"><label for="sAuto">Når appen åbnes</label>
+    <select id="sAuto">
+      <option value="cache">Hent seneste status automatisk (vækker ikke bilen)</option>
+      <option value="live">Hent frisk status fra bilen (vækker bilen, højst hvert 10. min)</option>
+      <option value="off">Kun når jeg trykker ↻</option>
+    </select>
+    <div class="hint">Seneste status er det, bilen selv har meldt ind til MG. Frisk status vækker bilen og giver også indetemperatur, men bruger lidt af 12V-batteriet.</div></div>
+
   <div class="section-t">Elpris</div>
   <div class="field"><label for="sArea">Prisområde</label><select id="sArea"><option value="DK1">DK1 · Vestdanmark</option><option value="DK2">DK2 · Østdanmark</option></select></div>
   <div class="field"><label for="sGln">Netselskab (GLN-nummer)</label>
@@ -601,7 +612,7 @@ const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; 
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier: 'Elforbundet', ore: '', sub: '', remind: '20/11', cap: '', kw: '11', homeLimit: '80', defHours: '12', temp: 22,
+const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier: 'Elforbundet', ore: '', sub: '', remind: '20/11', cap: '', kw: '11', homeLimit: '80', defHours: '12', auto: 'cache', temp: 22,
   depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false } };
 let cfg = { ...DEFAULTS, ...load(LS.cfg, {}) };
 cfg.depart = { ...DEFAULTS.depart, ...(cfg.depart || {}) };
@@ -621,13 +632,16 @@ const vibe = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } 
 // ---------- navigation ----------
 const VIEWS = ['bil', 'klima', 'lad', 'pris'];
 let currentView = 'bil';
+let pillPlaced = false;
 function moveDockPill() {
   const b = $(`nav.dock button[data-view="${currentView}"]`);
   const pill = $('#dockPill');
-  if (!b) return;
-  const x = b.offsetLeft + b.offsetWidth / 2 - 28;
+  if (!b || !b.offsetWidth) return;
+  const x = b.offsetLeft + (b.offsetWidth - pill.offsetWidth) / 2;
+  if (!pillPlaced) { pill.style.transition = 'none'; pill.style.transform = `translateX(${x}px)`; pill.offsetWidth; pill.style.transition = ''; pillPlaced = true; return; }
   pill.style.transform = `translateX(${x}px)`;
 }
+if (document.fonts?.ready) document.fonts.ready.then(() => { pillPlaced = false; moveDockPill(); });
 function show(view) {
   if (!VIEWS.includes(view)) view = 'bil';
   const fromLeft = VIEWS.indexOf(view) < VIEWS.indexOf(currentView);
@@ -641,7 +655,7 @@ function show(view) {
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 $$('nav.dock button').forEach(b => b.addEventListener('click', () => { vibe(8); show(b.dataset.view); }));
-window.addEventListener('resize', moveDockPill);
+window.addEventListener('resize', () => { pillPlaced = false; moveDockPill(); });
 
 // ---------- sheets ----------
 function openSheet(name) {
@@ -700,7 +714,7 @@ async function loadStatus(live = false) {
     save(LS.status, status);
     renderStatus();
     clearError();
-    if (live) toast('Frisk status hentet fra bilen', 'ok', 2500);
+    if (live) { save('mgapp.lastLive', Date.now()); toast('Frisk status hentet fra bilen', 'ok', 2500); }
   } catch (e) {
     showError(e.message);
     if (live) toast(e.message, 'bad', 4000);
@@ -1075,14 +1089,21 @@ function fillClosed(o) {
 function renderCar() {
   const s = status || {};
   const d = fillClosed(s.doors), w = fillClosed(s.windows);
-  const part = (name, v, open = 'Åben', closed = 'Lukket') => `<div class="part ${v == null ? '' : v ? 'open' : 'closed'}"><span>${name}</span><b>${v == null ? '–' : v ? open : closed}</b></div>`;
+  const assumed = new Set(s.assumedClosed || []);
+  const part = (name, v, key, open = 'Åben', closed = 'Lukket') => {
+    const a = key && assumed.has(key) && !v;
+    return `<div class="part ${v == null ? '' : v ? 'open' : a ? '' : 'closed'}"><span>${name}</span><b>${v == null ? '–' : v ? open : a ? 'Lukket*' : closed}</b></div>`;
+  };
   $('#parts').innerHTML = [
-    part('Førerdør', d.driver), part('Passagerdør', d.passenger), part('Bagdør V', d.rearLeft), part('Bagdør H', d.rearRight),
-    part('Rude VF', w.driver), part('Rude HF', w.passenger), part('Rude VB', w.rearLeft), part('Rude HB', w.rearRight),
-    part('Bagklap', d.boot), part('Motorhjelm', d.bonnet),
+    part('Førerdør', d.driver, 'driverDoor'), part('Passagerdør', d.passenger, 'passengerDoor'), part('Bagdør V', d.rearLeft, 'rearLeftDoor'), part('Bagdør H', d.rearRight, 'rearRightDoor'),
+    part('Rude VF', w.driver, 'driverWindow'), part('Rude HF', w.passenger, 'passengerWindow'), part('Rude VB', w.rearLeft, 'rearLeftWindow'), part('Rude HB', w.rearRight, 'rearRightWindow'),
+    part('Bagklap', d.boot, 'bootStatus'), part('Motorhjelm', d.bonnet, 'bonnetStatus'),
   ].join('');
   const ty = s.tyresBar || {};
   const tp = (n, v) => `<div class="part ${v != null && v < 2.2 ? 'open' : ''}"><span>${n}</span><b class="mono">${v != null ? fmt(v, 2) + ' bar' : '–'}</b></div>`;
+  $('#assumedNote').textContent = assumed.size
+    ? `* Bilen sendte ikke disse felter i sidste status. MG udelader dem, når værdien er 0 (lukket), så de vises som lukket. Status fra ${ago(s.staleFrom || s.statusTime)}.`
+    : `Alle felter er sendt af bilen. Status fra ${ago(s.staleFrom || s.statusTime)}.`;
   $('#tyres').innerHTML = tp('Venstre for', ty.frontLeft) + tp('Højre for', ty.frontRight) + tp('Venstre bag', ty.rearLeft) + tp('Højre bag', ty.rearRight);
 }
 $$('[data-win]').forEach(b => b.addEventListener('click', async () => {
@@ -1324,7 +1345,7 @@ function renderPrices(mode) {
 $$('#dayTabs button').forEach(b => b.addEventListener('click', () => { priceDay = Number(b.dataset.d); selectedHour = null; vibe(6); loadPrices(); renderPrices(/^\d{13}$/.test(cfg.gln) ? 'net_inkl_alt' : 'inkl_alt'); }));
 
 // ---------- indstillinger ----------
-const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit', defHours: 'sDefHours' };
+const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit', defHours: 'sDefHours', auto: 'sAuto' };
 function openSettings() {
   const ws = data?.settings;
   if (ws) {
@@ -1446,8 +1467,7 @@ show(VIEWS.includes(startView) ? startView : 'bil');
 requestAnimationFrame(moveDockPill);
 if (!cfg.url || !cfg.key) { openSettings(); $('#updated').textContent = 'Skriv Worker-adresse og nøgle'; }
 else {
-  loadStatus(false);
-  loadData(false);
+  autoLoad(true);
   const action = new URLSearchParams(location.search).get('action');
   if (action) {
     history.replaceState(null, '', location.pathname + location.hash);
@@ -1455,9 +1475,22 @@ else {
     if (action === 'lock') command('lock', {}, 'Lås bilen?');
   }
 }
-setInterval(() => { if (document.visibilityState === 'visible' && cfg.url) { loadStatus(false); loadData(currentView === 'lad'); } }, 120000);
+function autoLoad(opening) {
+  if (!cfg.url || !cfg.key) return;
+  loadData(currentView === 'lad');
+  const mode = cfg.auto || 'cache';
+  if (mode === 'off') { if (opening && !status) loadStatus(false); else renderStatus(); return; }
+  if (mode === 'live' && opening && Date.now() - (load('mgapp.lastLive', 0) || 0) > 10 * 60e3) {
+    save('mgapp.lastLive', Date.now());
+    $('#updated').textContent = 'Henter frisk status fra bilen…';
+    loadStatus(true);
+    return;
+  }
+  loadStatus(false);
+}
+setInterval(() => { if (document.visibilityState === 'visible' && cfg.url && cfg.auto !== 'off') { loadStatus(false); loadData(currentView === 'lad'); } }, 120000);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) { loadStatus(false); loadData(currentView === 'lad'); }
+  if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) autoLoad(true);
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

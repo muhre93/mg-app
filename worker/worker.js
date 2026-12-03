@@ -240,6 +240,9 @@ function summarize(src) {
   const trusted = validMileageRaw(b.mileage);
   // MG udelader felter med værdien 0 (lukket). Når statussen er gyldig, betyder et manglende felt derfor lukket.
   const t = (v) => (trusted ? (v === undefined || v === null ? false : v !== 0) : null);
+  const assumedClosed = trusted
+    ? ["driverDoor", "passengerDoor", "rearLeftDoor", "rearRightDoor", "bootStatus", "bonnetStatus", "driverWindow", "passengerWindow", "rearLeftWindow", "rearRightWindow"].filter((k) => b[k] === undefined || b[k] === null)
+    : [];
   const windows = { driver: t(b.driverWindow), passenger: t(b.passengerWindow), rearLeft: t(b.rearLeftWindow), rearRight: t(b.rearRightWindow), sunroof: t(b.sunroofStatus) };
   const doors = { driver: t(b.driverDoor), passenger: t(b.passengerDoor), rearLeft: t(b.rearLeftDoor), rearRight: t(b.rearRightDoor), boot: t(b.bootStatus), bonnet: t(b.bonnetStatus) };
   const soc = typeof m.bmsPackSOCDsp === "number" && m.bmsPackSOCDsp >= 0 && m.bmsPackSOCDsp <= 1000 ? m.bmsPackSOCDsp / 10 : null;
@@ -253,6 +256,7 @@ function summarize(src) {
   return {
     car: session.car,
     trusted,
+    assumedClosed,
     statusTime: validTime(src?.statusTime) ? src.statusTime * 1000 : null,
     online: src?.onlineStatus ?? null,
     soc,
