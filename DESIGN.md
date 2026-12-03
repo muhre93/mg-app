@@ -1,14 +1,14 @@
 # Design – MG-app
 
-Tema: Dark OLED / Cockpit
+Tema: Natblå (frisk) – dyb blå i familie med bilens Soul Blue
 Layout: Bottom Navigation (Bil · Klima · Lad · Pris), mobil-først, én hånd
-Farver: baggrund #09090B, kort #18181B, kant #27272A, tekst #F4F4F5, dæmpet #A1A1AA,
-        accent #3D8BFF (lys, intens blå inspireret af bilens Soul Blue), accent-lys #6FA8FF,
-        perlemor #DCE9FF, succes #34D399, advarsel #FBBF24, fejl #F87171
+Farver: baggrund #0C1A38 med blå lysglød øverst (#2457B8), kort #14285A, kant #2B4A8E, tekst #F3F8FF, dæmpet #B3C6EA,
+        knap #1C3874 / kant #3A62B0, valgt knap #2D5BB8 / kant #9CCBFF, accent #4C9BFF, accent-lys #9CCBFF,
+        perlemor #EEF5FF, succes #3DDC97, advarsel #FFC53D, fejl #FF7A7A
 Fonte: overskrift og brødtekst Space Grotesk, tal JetBrains Mono (tabular-nums)
 Radius: 14px kort, 10px små elementer, 12px ikonknapper   Spacing-skala: 4/8/10/12/16/24
 Ikonsæt: Tabler Icons (outline)
-Signatur-greb: perlemor-skær – en blød gradient fra blå mod lys perle (#2F7BF5 → #3D8BFF → #6FA8FF → #CFE0FF)
+Signatur-greb: primærknapper i lys perlemor-blå med mørk tekst (#07142C) og blød blå skygge; perlemor-skær – en blød gradient fra blå mod lys perle (#2F7BF5 → #3D8BFF → #6FA8FF → #CFE0FF)
                på batteriringen og primærknapper. Store tal i mono som helte (batteri %, temperatur, pris).
 
 Regler:
