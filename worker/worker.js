@@ -228,54 +228,68 @@ const bin = (v) => (v === undefined || v === null ? null : v !== 0);
 // MG sender temperaturer med en forskydning; ugyldige værdier (-128 o.l.) filtreres fra
 const temp = (v) => (typeof v === "number" && v > -60 && v < 90 ? v : null);
 
+// MG sender nogle gange "ukendt"-værdier (fx kilometertal 268.435.780, når bilen sover).
+// Som open source-gatewayen stoler vi kun på døre, ruder, lås og dæk, når kilometertallet er gyldigt.
+const validMileageRaw = (v) => typeof v === "number" && v >= 1 && v < 10_000_000; // < 1 mio. km
+const validTime = (v) => typeof v === "number" && v > 1_500_000_000 && v < 2_147_483_647;
+
 function summarize(src) {
   const b = src?.basicVehicleStatus || {};
   const m = src?.chrgMgmtData || {};
   const pos = src?.gpsPosition?.wayPoint?.position;
-  const windows = {
-    driver: bin(b.driverWindow),
-    passenger: bin(b.passengerWindow),
-    rearLeft: bin(b.rearLeftWindow),
-    rearRight: bin(b.rearRightWindow),
-    sunroof: bin(b.sunroofStatus),
-  };
-  const doors = {
-    driver: bin(b.driverDoor),
-    passenger: bin(b.passengerDoor),
-    rearLeft: bin(b.rearLeftDoor),
-    rearRight: bin(b.rearRightDoor),
-    boot: bin(b.bootStatus),
-    bonnet: bin(b.bonnetStatus),
-  };
+  const trusted = validMileageRaw(b.mileage);
+  const t = (v) => (trusted ? bin(v) : null);
+  const windows = { driver: t(b.driverWindow), passenger: t(b.passengerWindow), rearLeft: t(b.rearLeftWindow), rearRight: t(b.rearRightWindow), sunroof: t(b.sunroofStatus) };
+  const doors = { driver: t(b.driverDoor), passenger: t(b.passengerDoor), rearLeft: t(b.rearLeftDoor), rearRight: t(b.rearRightDoor), boot: t(b.bootStatus), bonnet: t(b.bonnetStatus) };
+  const soc = typeof m.bmsPackSOCDsp === "number" && m.bmsPackSOCDsp >= 0 && m.bmsPackSOCDsp <= 1000 ? m.bmsPackSOCDsp / 10 : null;
+  // Rækkevidde: brug bilens egen el-rækkevidde (km); ellers fuelRangeElec/10, men kun hvis den er troværdig
+  let rangeKm = typeof m.imcuVehElecRng === "number" && m.imcuVehElecRng > 0 && m.imcuVehElecRng < 1500 ? m.imcuVehElecRng : null;
+  if (rangeKm == null && trusted && typeof b.fuelRangeElec === "number" && b.fuelRangeElec > 0 && b.fuelRangeElec < 15000) {
+    const r = b.fuelRangeElec / 10;
+    if (!(soc != null && soc >= 20 && r < soc * 0.5)) rangeKm = r;
+  }
+  const tyreOk = (v) => { const x = trusted ? tyre(v) : null; return x != null && x >= 1.2 && x <= 4.5 ? x : null; };
   return {
     car: session.car,
-    statusTime: src?.statusTime ? src.statusTime * 1000 : null,
+    trusted,
+    statusTime: validTime(src?.statusTime) ? src.statusTime * 1000 : null,
     online: src?.onlineStatus ?? null,
-    soc: div10(m.bmsPackSOCDsp),
-    rangeKm: div10(b.fuelRangeElec) ?? (m.imcuVehElecRng || null),
-    mileageKm: div10(b.mileage),
-    locked: b.lockStatus === undefined ? null : b.lockStatus === 1,
+    soc,
+    rangeKm,
+    mileageKm: trusted ? Math.round(b.mileage) / 10 : null,
+    locked: trusted && b.lockStatus !== undefined ? b.lockStatus === 1 : null,
     windows,
     anyWindowOpen: Object.values(windows).some((v) => v === true),
     doors,
     anyDoorOpen: Object.values(doors).some((v) => v === true),
-    tyresBar: {
-      frontLeft: tyre(b.frontLeftTyrePressure),
-      frontRight: tyre(b.frontRightTyrePressure),
-      rearLeft: tyre(b.rearLeftTyrePressure),
-      rearRight: tyre(b.rearRightTyrePressure),
-    },
+    tyresBar: { frontLeft: tyreOk(b.frontLeftTyrePressure), frontRight: tyreOk(b.frontRightTyrePressure), rearLeft: tyreOk(b.rearLeftTyrePressure), rearRight: tyreOk(b.rearRightTyrePressure) },
     interiorTemp: temp(b.interiorTemperature),
-    exteriorTemp: temp(b.exteriorTemperature),
-    climateOn: b.remoteClimateStatus ? b.remoteClimateStatus > 0 : false,
-    seatHeat: { left: b.frontLeftSeatHeatLevel ?? null, right: b.frontRightSeatHeatLevel ?? null },
-    steeringHeat: b.steeringHeatLevel ? b.steeringHeatLevel > 0 : false,
-    battery12v: div10(b.batteryVoltage),
+    exteriorTemp: null, // din S6 har ikke udetemperatur (EXTEMP=0)
+    climateOn: trusted && b.remoteClimateStatus ? b.remoteClimateStatus > 0 : false,
+    seatHeat: { left: trusted ? b.frontLeftSeatHeatLevel ?? null : null, right: trusted ? b.frontRightSeatHeatLevel ?? null : null },
+    steeringHeat: trusted && b.steeringHeatLevel ? b.steeringHeatLevel > 0 : false,
+    battery12v: trusted && b.batteryVoltage > 80 && b.batteryVoltage < 160 ? b.batteryVoltage / 10 : null,
     charging: [1, 3, 10, 12].includes(m.bmsChrgSts),
     chargeStatusCode: m.bmsChrgSts ?? null,
     targetSoc: TARGET_SOC[m.bmsOnBdChrgTrgtSOCDspCmd] ?? null,
-    location: pos && pos.latitude ? { lat: pos.latitude / 1e6, lon: pos.longitude / 1e6 } : null,
+    location: pos && pos.latitude && Math.abs(pos.latitude) <= 90e6 && Math.abs(pos.longitude) <= 180e6 ? { lat: pos.latitude / 1e6, lon: pos.longitude / 1e6 } : null,
   };
+}
+
+// Udfylder felter fra en ugyldig status med sidste gyldige værdier, markeret som gamle
+const STICKY = ["mileageKm", "locked", "windows", "anyWindowOpen", "doors", "anyDoorOpen", "tyresBar", "battery12v", "seatHeat"];
+function withLastGood(status, lastGood) {
+  if (status.trusted || !lastGood) return status;
+  const out = { ...status, staleFrom: lastGood.statusTime || lastGood.savedAt || null };
+  for (const k of STICKY) out[k] = lastGood[k];
+  if (out.rangeKm == null) out.rangeKm = lastGood.rangeKm;
+  return out;
+}
+async function rememberGood(env, status) {
+  if (!env.DATA || !status?.trusted) return;
+  const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  db.lastGood = { ...status, savedAt: Date.now() };
+  await kvPut(env, "db", db);
 }
 
 // =====================================================================
@@ -549,16 +563,29 @@ async function easeeState(env, db) {
     db.easeeToken.chargerId = chargers[0].id;
     db.easeeName = chargers[0].name;
   }
-  const s = await easee(env, db, "GET", `/api/chargers/${db.easeeToken.chargerId}/state`);
+  const id = db.easeeToken.chargerId;
+  // Easee har udfaset /api/chargers/{id}/state for nogle ladere; brug observations-API'et først
+  let st = null;
+  try {
+    const o = await easee(env, db, "GET", `/state/${id}/observations?ids=109,119,120,121,124`);
+    const v = Object.fromEntries((o?.observations || []).map((x) => [x.id, x.value]));
+    if (v[109] !== undefined) {
+      st = { chargerOpMode: Number(v[109]), errorCode: v[119] != null ? Number(v[119]) : null, totalPower: Number(v[120] ?? 0), sessionEnergy: Number(v[121] ?? 0), lifetimeEnergy: v[124] != null ? Number(v[124]) : null };
+    }
+  } catch (e) {
+    if (e.status === 401) throw e;
+  }
+  if (!st) st = await easee(env, db, "GET", `/api/chargers/${id}/state`);
   return {
-    id: db.easeeToken.chargerId,
+    id,
     name: db.easeeName || null,
-    opMode: s.chargerOpMode,
-    opText: OPMODE[s.chargerOpMode] || `ukendt (${s.chargerOpMode})`,
-    connected: CONNECTED.includes(s.chargerOpMode),
-    powerKw: Math.round((s.totalPower || 0) * 100) / 100,
-    sessionKwh: Math.round((s.sessionEnergy || 0) * 100) / 100,
-    lifetimeKwh: s.lifetimeEnergy ?? null,
+    opMode: st.chargerOpMode,
+    opText: OPMODE[st.chargerOpMode] || `ukendt (${st.chargerOpMode})`,
+    connected: CONNECTED.includes(st.chargerOpMode),
+    powerKw: Math.round((st.totalPower || 0) * 100) / 100,
+    sessionKwh: Math.round((st.sessionEnergy || 0) * 100) / 100,
+    lifetimeKwh: st.lifetimeEnergy ?? null,
+    errorCode: st.errorCode || null,
     at: Date.now(),
   };
 }
@@ -633,10 +660,12 @@ async function tick(env, { manual = false } = {}) {
   let status = null;
   try {
     status = await withSession(env, async () => summarize(await getCachedStatus()));
+    if (status.trusted) db.lastGood = { ...status, savedAt: now };
+    else report.mgUntrusted = true;
   } catch (e) {
     report.mgError = e.message;
   }
-  if (status && status.mileageKm != null) {
+  if (status && status.trusted && status.mileageKm != null) {
     const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
     if (status.interiorTemp != null) db.lastInterior = { c: status.interiorTemp, t: status.statusTime || now };
     const last = db.last;
@@ -791,7 +820,9 @@ export default {
 
     try {
       if (route === "/api/status" || route === "/") {
-        const status = await withSession(env, async () => summarize(await getCachedStatus()));
+        let status = await withSession(env, async () => summarize(await getCachedStatus()));
+        if (status.trusted) await rememberGood(env, status);
+        else status = withLastGood(status, (await kvGet(env, "db", {})).lastGood);
         return json({ ok: true, source: "cache", status });
       }
 
@@ -801,12 +832,15 @@ export default {
           const mgmt = await callWithEventId("GET", "/vehicle/charging/mgmtData", { params: { vin: session.vinHash } }).catch(() => null);
           return summarize({ ...st, chrgMgmtData: mgmt?.chrgMgmtData });
         });
+        let liveStatus = status;
+        if (status.trusted) await rememberGood(env, status);
+        else liveStatus = withLastGood(status, (await kvGet(env, "db", {})).lastGood);
         if (status.interiorTemp != null && env.DATA) {
           const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
           db.lastInterior = { c: status.interiorTemp, t: status.statusTime || Date.now() };
           await kvPut(env, "db", db);
         }
-        return json({ ok: true, source: "live", status });
+        return json({ ok: true, source: "live", status: liveStatus });
       }
 
       if (route === "/api/command" && request.method === "POST") {

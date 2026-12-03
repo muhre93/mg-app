@@ -255,7 +255,7 @@ body.locked{overflow:hidden}
       <div class="km" id="range">– km</div>
       <div class="chg"><i class="ti ti-bolt"></i> Lader</div>
     </div></div></div>
-    <button class="btn primary big" id="departBtn"><i class="ti ti-rocket"></i> Klar til afgang</button>
+    <button class="btn primary big" id="departBtn"><i class="ti ti-flame"></i> Varm op og afrim</button>
     <div class="sub center" style="margin-top:6px" id="departSummary"></div>
     <div class="grid2 stagger" style="margin-top:14px">
       <div class="tile" id="tLock" style="--i:0"><div class="lbl">Lås</div><div class="val" id="vLock">–</div></div>
@@ -286,33 +286,45 @@ body.locked{overflow:hidden}
         <button class="iconbtn" id="tPlus" aria-label="Varmere"><i class="ti ti-plus"></i></button>
       </div>
       <div class="grid2" style="margin-top:8px">
-        <button class="btn primary" id="departNow"><i class="ti ti-rocket"></i> Start nu</button>
+        <button class="btn primary" id="departNow"><i class="ti ti-flame"></i> Start opvarmning</button>
         <button class="btn" data-cmd="climate_stop"><i class="ti ti-player-stop"></i> Stop</button>
       </div>
       <div class="sub center" style="margin-top:8px">Bilen kører klimaet i en begrænset tid og slukker selv.</div>
     </div>
 
-    <div class="section-t">Klar til afgang starter også <span class="pill">gemmes automatisk</span></div>
+    <div class="section-t">Opvarmningen starter også <span class="pill">gemmes automatisk</span></div>
     <div class="card" style="padding:6px 14px">
       <button class="toggle" data-opt="frontDefrost"><span class="tl"><i class="ti ti-snowflake"></i><span>Afrim forrude<small>Fuld blæser på ruden i stedet for normal varme</small></span></span><span class="sw"></span></button>
       <button class="toggle" data-opt="rearDefrost"><span class="tl"><i class="ti ti-temperature-sun"></i><span>Bagrude</span></span><span class="sw"></span></button>
       <button class="toggle" data-opt="steering"><span class="tl"><i class="ti ti-steering-wheel"></i><span>Rattvarme<small>Slukker selv efter ca. 10 min</small></span></span><span class="sw"></span></button>
       <button class="toggle" data-opt="batteryHeat"><span class="tl"><i class="ti ti-battery-charging-2"></i><span>Varm batteriet op<small>Bedre rækkevidde og hurtigere lyn-ladning i frost</small></span></span><span class="sw"></span></button>
       <div style="padding:12px 0 4px">
-        <div class="lbl">Sædevarme venstre</div>
+        <div class="spread"><div class="lbl">Sædevarme venstre ved opvarmning</div><div class="lbl" id="seatNowL"></div></div>
         <div class="seg" style="margin:8px 0 12px" data-seat="seatLeft">
           <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
         </div>
-        <div class="lbl">Sædevarme højre</div>
+        <div class="spread"><div class="lbl">Sædevarme højre ved opvarmning</div><div class="lbl" id="seatNowR"></div></div>
         <div class="seg" style="margin-top:8px" data-seat="seatRight">
           <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
         </div>
       </div>
     </div>
 
-    <div class="section-t">Planlagt start <button class="pill" id="addSchedule" style="cursor:pointer"><i class="ti ti-plus"></i> Tilføj</button></div>
+    <div class="section-t">Planlagt opvarmning</div>
     <div class="list" id="schedules"></div>
-    <div class="foot" id="klimaFoot">Workeren starter bilen på det valgte tidspunkt, også når telefonen er slukket. Tider rundes til nærmeste kvarter.</div>
+    <div class="card" id="schedAddCard" style="margin-top:10px">
+      <div class="lbl">Bilen skal være varm kl.</div>
+      <input type="time" id="addTime" value="07:00" step="900" class="mono" style="width:100%;min-height:64px;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:#111113;color:var(--text);font-size:30px;text-align:center">
+      <div class="chips" id="addDays" style="margin-top:12px">
+        <button class="chip on" data-d="1">Man</button><button class="chip on" data-d="2">Tir</button><button class="chip on" data-d="3">Ons</button><button class="chip on" data-d="4">Tor</button><button class="chip on" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
+      </div>
+      <div class="lbl" style="margin-top:12px">Start opvarmningen</div>
+      <div class="seg" id="addLead" style="margin-top:8px">
+        <button class="btn sm" data-m="0">Til tiden</button><button class="btn sm" data-m="10">10 min før</button><button class="btn sm on" data-m="15">15 min før</button><button class="btn sm" data-m="30">30 min før</button>
+      </div>
+      <button class="btn primary" id="addSchedule" style="margin-top:12px"><i class="ti ti-alarm-plus"></i> Tilføj planlagt opvarmning</button>
+    </div>
+    <div class="foot" id="klimaFoot">Workeren starter opvarmningen af sig selv, også når telefonen er slukket. Tider rundes til nærmeste kvarter.</div>
   </section>
 
   <!-- ============ LAD ============ -->
@@ -450,14 +462,14 @@ body.locked{overflow:hidden}
 <!-- Planlagt tid -->
 <div class="sheet-bg" id="sheet-sched"><div class="sheet">
   <div class="grab"></div>
-  <div class="spread"><h2 id="schedTitle">Planlagt start</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="spread"><h2 id="schedTitle">Planlagt opvarmning</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
   <div class="field"><label for="schedTime">Bilen skal være klar kl.</label><input type="time" id="schedTime" value="07:00" step="900"></div>
   <div class="field"><label>Dage</label><div class="chips" id="schedDays">
     <button class="chip" data-d="1">Man</button><button class="chip" data-d="2">Tir</button><button class="chip" data-d="3">Ons</button><button class="chip" data-d="4">Tor</button><button class="chip" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
   </div></div>
   <div class="field"><label for="schedLead">Start hvor længe før?</label>
     <select id="schedLead"><option value="0">På tidspunktet</option><option value="10">10 min før</option><option value="15" selected>15 min før</option><option value="20">20 min før</option><option value="30">30 min før</option></select>
-    <div class="hint">Bilen starter med dine "Klar til afgang"-valg.</div></div>
+    <div class="hint">Bilen starter med dine valg under "Opvarmningen starter også".</div></div>
   <div class="stack" style="margin-top:18px">
     <button class="btn primary" id="schedSave"><i class="ti ti-device-floppy"></i> Gem</button>
     <button class="btn" id="schedDelete" style="color:var(--bad)"><i class="ti ti-trash"></i> Slet</button>
@@ -681,7 +693,7 @@ function departSummary() {
 async function depart(btn) {
   vibe();
   btn?.classList.add('busy');
-  toast('Gør bilen klar… ' + departSummary(), 'busy');
+  toast('Varmer bilen op… ' + departSummary(), 'busy');
   try {
     let res;
     try { res = await api('/api/depart', { method: 'POST', body: { profile: { ...cfg.depart, temp: cfg.temp } } }); }
@@ -692,7 +704,7 @@ async function depart(btn) {
       res = { results: [{ cmd: 'climate_start', ok: true }] };
     }
     const bad = res.results.filter(r => r.ok === false);
-    toast(bad.length ? `Klar, men ${bad.length} trin fejlede` : 'Bilen gøres klar', bad.length ? 'bad' : 'ok', 3500);
+    toast(bad.length ? `Startet, men ${bad.length} trin fejlede` : 'Opvarmning startet', bad.length ? 'bad' : 'ok', 3500);
     vibe(30);
     setTimeout(() => loadStatus(false), 8000);
   } catch (e) { toast(e.message, 'bad', 5000); }
@@ -737,14 +749,16 @@ function dayText(days) {
 function renderSchedules() {
   const el = $('#schedules');
   if (data && !data.features?.storage) {
-    el.innerHTML = `<div class="card empty"><i class="ti ti-database-off"></i>Planlagt start kræver lageret i Cloudflare (KV-binding <b>DATA</b> og kvarter-trigger).</div>`;
+    el.innerHTML = `<div class="card empty"><i class="ti ti-database-off"></i>Planlagt opvarmning kræver lageret i Cloudflare (KV-binding <b>DATA</b> og kvarter-trigger).</div>`;
+    $('#schedAddCard').style.display = 'none';
     return;
   }
+  $('#schedAddCard').style.display = '';
   const list = data?.settings?.schedules || [];
-  if (!list.length) { el.innerHTML = `<div class="card empty"><i class="ti ti-alarm"></i>Ingen planlagte tider endnu.<br>Tryk <b>Tilføj</b> og vælg fx hverdage kl. 07:00.</div>`; return; }
+  if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-alarm"></i></div>
-      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.time)}</div><div class="s">${dayText(s.days || [])}${s.lead ? ` · klar kl. ${esc(s.ready || '')}` : ''}</div></button>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}, varm kl. ${esc(s.ready || '')}` : 'starter til tiden'}</div></button>
       <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
     </div>`).join('');
   el.classList.add('stagger');
@@ -771,9 +785,20 @@ function editSchedule(id) {
   $('#schedDelete').style.display = s ? '' : 'none';
   openSheet('sched');
 }
-$('#addSchedule').addEventListener('click', () => {
+$$('#addDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
+$$('#addLead button').forEach(b => b.addEventListener('click', () => { $$('#addLead button').forEach(x => x.classList.toggle('on', x === b)); vibe(6); }));
+$('#addSchedule').addEventListener('click', async (e) => {
   if (data && !data.features?.storage) { toast('Kræver lageret i Cloudflare først', 'bad', 3000); return; }
-  editSchedule(null);
+  const ready = $('#addTime').value || '07:00';
+  const lead = Number($('#addLead button.on')?.dataset.m || 0);
+  const days = $$('#addDays .chip.on').map(c => Number(c.dataset.d));
+  if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
+  const s = { id: 's' + Date.now().toString(36), ready, lead, days, enabled: true, time: roundQuarter(addMinutes(ready, -lead)) };
+  const list = (data?.settings?.schedules || []).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
+  const btn = e.currentTarget;
+  btn.classList.add('busy');
+  await saveSchedules(list);
+  btn.classList.remove('busy');
 });
 $$('#schedDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
 $('#schedSave').addEventListener('click', async () => {
@@ -850,7 +875,8 @@ function renderStatus() {
   $('#tLock').classList.toggle('warn', s.locked === false);
   const openDoors = Object.entries(s.doors || {}).filter(([, v]) => v).map(([k]) => OPEN_NAMES[k]);
   const openWins = Object.entries(s.windows || {}).filter(([k, v]) => v && k !== 'sunroof').length;
-  $('#vOpen').textContent = openDoors.length ? (openDoors.length === 1 ? openDoors[0][0].toUpperCase() + openDoors[0].slice(1) : openDoors.length + ' åbne') : openWins ? `${openWins} rude${openWins > 1 ? 'r' : ''} åben` : 'Alt lukket';
+  const doorsKnown = Object.values(s.doors || {}).some(v => v !== null);
+  $('#vOpen').textContent = !doorsKnown ? '–' : openDoors.length ? (openDoors.length === 1 ? openDoors[0][0].toUpperCase() + openDoors[0].slice(1) : openDoors.length + ' åbne') : openWins ? `${openWins} rude${openWins > 1 ? 'r' : ''} åben` : 'Alt lukket';
   $('#vOpenSub').textContent = openDoors.length && openWins ? `+ ${openWins} rude${openWins > 1 ? 'r' : ''}` : 'Tryk for detaljer';
   $('#tOpen').classList.toggle('warn', openDoors.length > 0 || openWins > 0);
   $('#vKm').textContent = s.mileageKm != null ? fmt(s.mileageKm) + ' km' : '–';
@@ -862,6 +888,19 @@ function renderStatus() {
   lt.querySelector('i').className = 'ti ' + (s.locked ? 'ti-lock-open' : 'ti-lock');
   lt.querySelector('span').textContent = s.locked ? 'Lås op' : 'Lås';
   $('#bilFoot').textContent = s.battery12v ? '12V-batteri: ' + fmt(s.battery12v, 1) + ' V' : '';
+  $('#staleNote')?.remove();
+  if (s.trusted === false) {
+    const n = document.createElement('div');
+    n.id = 'staleNote'; n.className = 'banner';
+    n.innerHTML = '<i class="ti ti-info-circle"></i><div></div>';
+    n.querySelector('div').textContent = s.staleFrom
+      ? `Bilen sendte ufuldstændige data. Lås, døre, ruder og dæk vises fra ${ago(s.staleFrom)}.`
+      : 'Bilen sendte ufuldstændige data, så lås, døre og dæk er ukendte lige nu. Tryk ↻ for at hente frisk status.';
+    $('#view-bil').prepend(n);
+  }
+  const sl = s.seatHeat?.left, sr = s.seatHeat?.right;
+  $('#seatNowL').textContent = sl != null ? 'bilen nu: ' + (sl ? 'niveau ' + sl : 'fra') : '';
+  $('#seatNowR').textContent = sr != null ? 'bilen nu: ' + (sr ? 'niveau ' + sr : 'fra') : '';
   $('#climateState').innerHTML = s.climateOn ? '<span class="tg"><i class="ti ti-wind"></i> Klima kører</span>' : 'Klima er slukket';
   $('#ladSoc').textContent = (s.soc != null ? Math.round(s.soc) : '–') + '%';
   $('#limitNow').textContent = s.targetSoc ? 'nu ' + s.targetSoc + '%' : '';
@@ -1261,7 +1300,7 @@ else {
   const action = new URLSearchParams(location.search).get('action');
   if (action) {
     history.replaceState(null, '', location.pathname + location.hash);
-    if (action === 'climate' && confirm(`Gør bilen klar til afgang (${departSummary()})?`)) depart();
+    if (action === 'climate' && confirm(`Start opvarmning (${departSummary()})?`)) depart();
     if (action === 'lock') command('lock', {}, 'Lås bilen?');
   }
 }

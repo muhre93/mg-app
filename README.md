@@ -22,7 +22,7 @@ MG kan ændre deres API, og så kan dele holde op med at virke.
 5. **Kvarter-trigger:** Workeren → Settings → Trigger Events → Cron `*/15 * * * *`.
 
 Hvert kvarter læser Workeren bilens seneste status fra MG's servere (vækker ikke bilen),
-fører turlog, starter planlagt "Klar til afgang", måler Easee-energien og pauser/starter
+fører turlog, starter planlagt opvarmning, måler Easee-energien og pauser/starter
 laderen efter den billigste plan.
 
 ### 2. App (GitHub Pages)
@@ -40,7 +40,7 @@ aldrig i repoet, som er offentligt.
 | GET | `/api/status` | Seneste kendte status (vækker ikke bilen) |
 | POST | `/api/refresh` | Vækker bilen og henter frisk status |
 | POST | `/api/command` | `{ "cmd": "lock" }` osv. |
-| POST | `/api/depart` | "Klar til afgang" med gemte klimavalg |
+| POST | `/api/depart` | Opvarmning med gemte klimavalg |
 | GET | `/api/data` | Indstillinger, ladeplan, Easee, ture, statistik (`?live=1` = frisk Easee) |
 | POST | `/api/settings` | Gem indstillinger (delvist) |
 | POST | `/api/plan` | `{ "hours": 6\|12\|18\|24 }` eller `{ "mode": "now"\|"off" }` |
