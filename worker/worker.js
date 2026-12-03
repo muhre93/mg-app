@@ -283,6 +283,8 @@ function withLastGood(status, lastGood) {
   if (status.trusted || !lastGood) return status;
   const out = { ...status, staleFrom: lastGood.statusTime || lastGood.savedAt || null };
   for (const k of STICKY) out[k] = lastGood[k];
+  // ældre gemte statusser kan have null for felter MG udelod (= lukket)
+  for (const g of ["doors", "windows"]) if (out[g]) out[g] = Object.fromEntries(Object.entries(out[g]).map(([k, v]) => [k, v ?? false]));
   if (out.rangeKm == null) out.rangeKm = lastGood.rangeKm;
   return out;
 }
@@ -942,7 +944,11 @@ export default {
       }
 
       if (route === "/api/raw") {
-        const raw = await withSession(env, getCachedStatus);
+        const live = url.searchParams.get("live") === "1";
+        const raw = await withSession(env, () =>
+          live ? callWithEventId("GET", "/vehicle/status", { params: { vin: session.vinHash, vehStatusReqType: "2" } }) : getCachedStatus()
+        );
+        if (url.searchParams.get("basic") === "1") return json({ ok: true, live, basicVehicleStatus: raw?.basicVehicleStatus ?? null });
         return json({ ok: true, car: session.car, raw });
       }
 

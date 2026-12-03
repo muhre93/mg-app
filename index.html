@@ -934,7 +934,7 @@ function renderStatus() {
   $('#tLock').classList.toggle('warn', s.locked === false);
   const openDoors = Object.entries(s.doors || {}).filter(([, v]) => v).map(([k]) => OPEN_NAMES[k]);
   const openWins = Object.entries(s.windows || {}).filter(([k, v]) => v && k !== 'sunroof').length;
-  const doorsKnown = Object.values(s.doors || {}).some(v => v !== null);
+  const doorsKnown = Object.values(s.doors || {}).some(v => v !== null) || Object.values(s.windows || {}).some(v => v !== null);
   $('#vOpen').textContent = !doorsKnown ? '–' : openDoors.length ? (openDoors.length === 1 ? openDoors[0][0].toUpperCase() + openDoors[0].slice(1) : openDoors.length + ' åbne') : openWins ? `${openWins} rude${openWins > 1 ? 'r' : ''} åben` : 'Alt lukket';
   $('#vOpenSub').textContent = openDoors.length && openWins ? `+ ${openWins} rude${openWins > 1 ? 'r' : ''}` : 'Tryk for detaljer';
   $('#tOpen').classList.toggle('warn', openDoors.length > 0 || openWins > 0);
@@ -979,9 +979,14 @@ function renderInterior() {
 }
 
 // ---------- bil set oppefra ----------
+// MG udelader felter med værdien 0 (lukket): kender vi resten, er et manglende felt lukket
+function fillClosed(o) {
+  if (!o || !Object.values(o).some(v => v !== null && v !== undefined)) return o || {};
+  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v ?? false]));
+}
 function renderCar() {
   const s = status || {};
-  const d = s.doors || {}, w = s.windows || {};
+  const d = fillClosed(s.doors), w = fillClosed(s.windows);
   const part = (name, v, open = 'Åben', closed = 'Lukket') => `<div class="part ${v == null ? '' : v ? 'open' : 'closed'}"><span>${name}</span><b>${v == null ? '–' : v ? open : closed}</b></div>`;
   $('#parts').innerHTML = [
     part('Førerdør', d.driver), part('Passagerdør', d.passenger), part('Bagdør V', d.rearLeft), part('Bagdør H', d.rearRight),
