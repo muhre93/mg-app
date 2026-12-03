@@ -624,6 +624,7 @@ async function steerCharger(env, db, plan, es) {
   const now = Date.now();
   let want;
   if (plan.mode === "now") want = true;
+  else if (plan.mode === "stop") want = false; // stoppet fra appen: hold laderen på pause
   else if (plan.mode === "off") return null; // Easee bestemmer selv
   else if (plan.mode === "smart") {
     if (plan.done) return null;
@@ -634,7 +635,7 @@ async function steerCharger(env, db, plan, es) {
   }
   if (want === undefined) return null;
   // Undgå at sende samme kommando igen inden for 10 minutter
-  const recent = db.lastEaseeCmd && now - db.lastEaseeCmd.at < 10 * 60e3 ? db.lastEaseeCmd.cmd : null;
+  const recent = plan.mode !== "stop" && db.lastEaseeCmd && now - db.lastEaseeCmd.at < 10 * 60e3 ? db.lastEaseeCmd.cmd : null;
   if (want && es.opMode !== 3) {
     const cmd = es.opMode === 2 ? "start_charging" : "resume_charging";
     if (recent !== cmd) await easeeCommand(env, db, cmd);
@@ -917,6 +918,7 @@ export default {
         let plan;
         const now = Date.now();
         if (body.mode === "now") plan = { mode: "now", connectedAt: now, chosenBy: "app" };
+        else if (body.mode === "stop") plan = { mode: "stop", connectedAt: now, chosenBy: "app" };
         else if (body.mode === "off") plan = { mode: "off", connectedAt: now, chosenBy: "app" };
         else {
           const h = [6, 12, 18, 24].includes(Number(body.hours)) ? Number(body.hours) : settings.smart.defaultHours;

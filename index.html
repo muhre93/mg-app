@@ -360,8 +360,9 @@ body.locked{overflow:hidden}
         <button class="btn sm" data-h="6">6 t</button><button class="btn sm" data-h="12">12 t</button>
         <button class="btn sm" data-h="18">18 t</button><button class="btn sm" data-h="24">24 t</button>
       </div>
-      <div class="grid2">
+      <div class="grid3">
         <button class="btn sm" id="planNow"><i class="ti ti-bolt"></i> Lad nu</button>
+        <button class="btn sm" id="planStop"><i class="ti ti-player-pause"></i> Stop</button>
         <button class="btn sm" id="planOff"><i class="ti ti-hand-off"></i> Easee styrer</button>
       </div>
       <div id="planOut" style="margin-top:12px"></div>
@@ -889,13 +890,14 @@ async function setPlan(body, btn) {
     const r = await api('/api/plan', { method: 'POST', body });
     data = { ...(data || {}), plan: r.plan, easee: r.easee || data?.easee };
     save(LS.data, data); renderData();
-    toast(body.mode === 'now' ? 'Lader nu' : body.mode === 'off' ? 'Easee styrer selv' : `Plan: færdig inden for ${body.hours} t`, 'ok', 2500);
+    toast(body.mode === 'now' ? 'Lader nu' : body.mode === 'stop' ? 'Opladning stoppet' : body.mode === 'off' ? 'Easee styrer selv' : `Plan: færdig inden for ${body.hours} t`, 'ok', 2500);
   } catch (e) { toast(e.message, 'bad', 4000); }
   finally { btn?.classList.remove('busy'); }
 }
 $$('#winBtns button').forEach(b => b.addEventListener('click', () => setPlan({ hours: Number(b.dataset.h) }, b)));
 $('#planNow').addEventListener('click', e => setPlan({ mode: 'now' }, e.currentTarget));
 $('#planOff').addEventListener('click', e => setPlan({ mode: 'off' }, e.currentTarget));
+$('#planStop').addEventListener('click', e => setPlan({ mode: 'stop' }, e.currentTarget));
 
 // ---------- tal der tæller op ----------
 function countTo(el, to, dec = 0, suffix = '') {
@@ -1057,6 +1059,7 @@ function renderPlan() {
   $$('#winBtns button').forEach(b => b.classList.toggle('on', plan?.mode === 'smart' && plan.hours === Number(b.dataset.h)));
   $('#planNow').classList.toggle('on', plan?.mode === 'now');
   $('#planOff').classList.toggle('on', plan?.mode === 'off');
+  $('#planStop').classList.toggle('on', plan?.mode === 'stop');
   if (!f.storage || !f.easee) {
     pill.textContent = 'ikke sat op';
     out.innerHTML = `<div class="sub">${!f.storage ? 'Mangler lageret (KV) og kvarter-trigger i Cloudflare.' : 'Mangler EASEE_USER og EASEE_PASS i Cloudflare.'} Indtil da vises kun et skøn ud fra elpriserne.</div>` + previewPlan();
@@ -1065,6 +1068,7 @@ function renderPlan() {
   if (!es?.connected && !(plan && plan.mode)) { pill.textContent = data?.easeeError ? 'ukendt' : 'stik ikke i'; out.innerHTML = `<div class="sub">Sæt stikket i, så laver appen en plan med det samme (standard: ${cfg.defHours === 'off' ? 'Easee styrer' : 'inden for ' + cfg.defHours + ' t'}). Du kan altid vælge om.</div>`; return; }
   if (!plan) { pill.textContent = 'venter'; out.innerHTML = '<div class="sub">Planen laves ved næste kvarter.</div>'; return; }
   if (plan.mode === 'now') { pill.textContent = 'lader nu'; out.innerHTML = '<div class="sub">Laderen kører uden pauser, til bilen er fuld til ladegrænsen.</div>'; return; }
+  if (plan.mode === 'stop') { pill.textContent = 'stoppet'; out.innerHTML = '<div class="sub">Laderen holdes på pause. Vælg et tidsrum eller "Lad nu" for at lade igen. Tager du stikket ud, nulstilles det.</div>'; return; }
   if (plan.mode === 'off') { pill.textContent = 'Easee styrer'; out.innerHTML = '<div class="sub">Appen blander sig ikke. Easee-laderen følger sine egne indstillinger.</div>'; return; }
   if (plan.done) { pill.textContent = 'færdig'; out.innerHTML = `<div class="sub tg"><i class="ti ti-circle-check"></i> Bilen har nået ${plan.target || ''} %.</div>`; return; }
   pill.textContent = 'aktiv';
