@@ -1,24 +1,22 @@
 # Design – MG-app
 
-Tema: Natblå (frisk) – dyb blå i familie med bilens Soul Blue
-Layout: Bottom Navigation (Bil · Klima · Lad · Pris), mobil-først, én hånd
-Farver: baggrund #0C1A38 med blå lysglød øverst (#2457B8), kort #14285A, kant #2B4A8E, tekst #F3F8FF, dæmpet #B3C6EA,
-        knap #1C3874 / kant #3A62B0, valgt knap #2D5BB8 / kant #9CCBFF, accent #4C9BFF, accent-lys #9CCBFF,
-        perlemor #EEF5FF, succes #3DDC97, advarsel #FFC53D, fejl #FF7A7A
-Fonte: overskrift og brødtekst Space Grotesk, tal JetBrains Mono (tabular-nums)
-Radius: 14px kort, 10px små elementer, 12px ikonknapper   Spacing-skala: 4/8/10/12/16/24
+Tema: Glas over havet – havblå bund med bløde bølgeformer, frostet glas ovenpå
+Layout: Floating Dock (svævende glasmenu i bunden: Bil · Klima · Lad · Pris), mobil-først, én hånd
+Farver: baggrund gradient #0F6496 → #0B4A80 → #083766 → #062448 med lyse/mørke bølgeflader (#1477AE / #04193A),
+        glas rgba(255,255,255,.13) med kant rgba(255,255,255,.32), knapper rgba(255,255,255,.15) / kant .38,
+        valgt knap hvid (.92) med mørk tekst #082A55, tekst #FFFFFF, dæmpet rgba(255,255,255,.80),
+        succes #5EF0B0, advarsel #FFD25E, fejl #FF8C9A, stop-knap rgba(255,95,120,.82)
+Fonte: brødtekst og overskrifter Plus Jakarta Sans, tal JetBrains Mono (tabular-nums)
+Radius: 14px kort, 24px dock, 999px piller   Spacing-skala: 4/8/10/12/16/24
 Ikonsæt: Tabler Icons (outline)
-Signatur-greb: primærknapper i lys perlemor-blå med mørk tekst (#07142C) og blød blå skygge; perlemor-skær – en blød gradient fra blå mod lys perle (#2F7BF5 → #3D8BFF → #6FA8FF → #CFE0FF)
-               på batteriringen og primærknapper. Store tal i mono som helte (batteri %, temperatur, pris).
+Signatur-greb: frostet glas (backdrop-filter blur 16px) på alt; stort batteri-tal i mono som helt med glasbjælke;
+               primærknapper i hvid perlemor med mørk tekst; aktiv fane som hvid pille i den svævende dock.
 
 Regler:
-- Accent (og perlemor-skær) kun på primærknap, aktiv fane, batteriring og billige timer – ikke overalt.
-- Én primærknap pr. skærm.
-- Touch-mål mindst 44px, primære knapper 48px.
-- Fejl og advarsler som banner øverst, kommando-svar som toast nederst ("Sendt til bilen…" → "Udført").
-- Elpriser: grøn (billigste tredjedel), gul (middel), rød (dyreste tredjedel) i forhold til samme dag; #34D399 / #FBBF24 / #F87171.
-- Prognose-priser vises blegere, så de aldrig forveksles med rigtige priser.
-- Bevægelse: bløde overgange (cubic-bezier(.22,1,.36,1)), fjedrende små elementer, tal der tæller op, bil set oppefra med døre/ruder der bevæger sig.
-- Paneler glider op nedefra og kan trækkes ned for at lukke.
-- Ingen tabeller – mikrokort og fliser.
+- Hvid fyldt flade = valgt eller primær handling. Glas = alt andet. Én primærknap pr. skærm.
+- Elpriser: grøn (billigste tredjedel), gul (middel), rød (dyreste tredjedel) i forhold til samme dag.
+- Prognose-priser vises blegere end rigtige priser.
+- Touch-mål mindst 44px, primære knapper 56px.
+- Fejl og advarsler som glas-banner øverst, kommando-svar som hvid toast nederst.
+- Bevægelse: bløde overgange (cubic-bezier(.22,1,.36,1)), tal der tæller op, paneler der glider op og kan trækkes ned.
 - Respektér prefers-reduced-motion.

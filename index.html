@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0C1A38">
+<meta name="theme-color" content="#0F6496">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MG">
@@ -13,7 +13,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3/dist/tabler-icons.min.css">
 <style>
 @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
@@ -32,7 +32,7 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{background:var(--bg)}
-html,body{margin:0;color:var(--text);font-family:'Space Grotesk',system-ui,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
+html,body{margin:0;color:var(--text);font-family:'Plus Jakarta Sans',system-ui,sans-serif;font-size:16px;-webkit-font-smoothing:antialiased}
 body{background:radial-gradient(130% 55% at 50% -12%,#2457B8 0%,#14306E 32%,var(--bg) 62%) no-repeat,var(--bg);min-height:100dvh;padding-bottom:calc(88px + var(--safe-b));overflow-x:hidden}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -244,6 +244,86 @@ body.locked{overflow:hidden}
 .part b{font-weight:500}
 .part.open b{color:var(--warn)}
 .part.closed b{color:var(--ok)}
+
+/* ================= Glas over havet ================= */
+:root{
+  --bg:#0A3A66; --text:#FFFFFF; --muted:rgba(255,255,255,.80); --dim:rgba(255,255,255,.62);
+  --card:rgba(255,255,255,.13); --card2:rgba(255,255,255,.18); --line:rgba(255,255,255,.32);
+  --btn:rgba(255,255,255,.15); --btn-line:rgba(255,255,255,.38);
+  --on-bg:rgba(255,255,255,.92); --on-line:#FFFFFF;
+  --accent:#BFE0FF; --accent-2:#D9ECFF; --pearl:#FFFFFF; --accent-bg:rgba(255,255,255,.18); --accent-line:rgba(255,255,255,.45);
+  --ink:#082A55;
+  --ok:#5EF0B0; --warn:#FFD25E; --bad:#FF8C9A; --green:#5EF0B0; --yellow:#FFD25E; --red:#FF8C9A;
+  --sheen:linear-gradient(120deg,#FFFFFF 0%,#F2F8FF 55%,#D6EAFF 100%);
+  --glass-blur:blur(16px) saturate(140%);
+}
+html{background:#062448}
+body{background:linear-gradient(180deg,#0F6496 0%,#0B4A80 34%,#083766 62%,#062448 100%) fixed;}
+body::before,body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1}
+body::before{background:#1477AE;opacity:.55;clip-path:ellipse(95% 30% at 85% -4%)}
+body::after{background:#04193A;opacity:.75;clip-path:ellipse(85% 26% at 8% 104%)}
+.card,.tile,.btn,.iconbtn,.li,.day,.stat,.heat,.part,.chip,.tempchip,.toggle .sw,.banner,.plan .p{-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.card,.tile,.li,.day,.stat,.part,.tempchip{background:var(--card);border-color:var(--line)}
+.tile.warn,.banner{border-color:rgba(255,210,94,.7)}
+.btn,.iconbtn,.chip{background:var(--btn);border-color:var(--btn-line);color:#fff}
+.iconbtn{color:#fff}
+.btn.col i,.toggle .tl i{color:#fff}
+.btn.on,.chip.on{background:var(--on-bg);border-color:#fff;color:var(--ink);box-shadow:none}
+.btn.on i{color:var(--ink)}
+.btn.primary{background:var(--sheen);color:var(--ink);box-shadow:0 8px 26px rgba(4,25,58,.35);border-color:rgba(255,255,255,.9)}
+.btn.primary i{color:#1B5FD1}
+.btn.primary::after{background:linear-gradient(105deg,transparent 35%,rgba(160,205,255,.6) 50%,transparent 65%)}
+.btn.stop{background:rgba(255,95,120,.82);border-color:#FFD0D7;color:#fff;box-shadow:0 8px 26px rgba(120,10,40,.35)}
+.btn.stop i{color:#fff}
+.heat{background:var(--card);border-color:var(--line)}
+.heat.on{background:rgba(255,255,255,.22);border-color:#fff}
+.heat.on .hd{color:#fff}
+.heat .st{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+.heat .st.ok{border-color:var(--ok)} .heat .st.wait{border-color:var(--warn)} .heat .st.bad{border-color:var(--bad);color:#FFE0E5}
+.pill{background:rgba(255,255,255,.18);color:#fff;border-color:rgba(255,255,255,.45)}
+.toggle{border-bottom-color:rgba(255,255,255,.2)}
+.sw{background:rgba(255,255,255,.28)}
+.toggle.on .sw{background:#fff}
+.toggle.on .sw::after{background:#1B5FD1}
+.sk{background:linear-gradient(90deg,rgba(255,255,255,.12) 25%,rgba(255,255,255,.25) 50%,rgba(255,255,255,.12) 75%);background-size:200% 100%}
+.banner{background:rgba(255,210,94,.16)}
+.banner i{color:var(--warn)}
+.banner.err{background:rgba(255,95,120,.2);border-color:rgba(255,140,154,.8)}
+.dot{background:rgba(255,255,255,.5)}
+.field input,.field select{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.35);color:#fff}
+.field select option{color:#082A55}
+.setupbox{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.4)}
+.sheet{background:rgba(7,40,80,.9);-webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);border-color:rgba(255,255,255,.3)}
+.sheet .grab{background:rgba(255,255,255,.5)}
+.toast{background:rgba(255,255,255,.92);color:var(--ink);border-color:#fff;-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur)}
+.toast.ok i{color:#0E9F6E} .toast.bad i{color:#D0304A} .toast.busy i{color:#1B5FD1}
+nav.dock{left:12px;right:12px;bottom:calc(10px + var(--safe-b));border-radius:24px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.38);padding:6px;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);box-shadow:0 10px 30px rgba(2,16,40,.35)}
+nav.dock button{color:rgba(255,255,255,.75)}
+nav.dock button.active{color:var(--ink)}
+nav.dock .pill-bg{background:#fff;top:3px;height:48px;width:64px;border-radius:18px}
+body{padding-bottom:calc(100px + var(--safe-b))}
+.toast{bottom:calc(104px + var(--safe-b))}
+.hr.now{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.4)}
+.plan .p{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.35)}
+.plan .p.now{border-color:#fff;box-shadow:0 0 0 1px #fff inset}
+.mbars .m span{background:linear-gradient(180deg,#FFFFFF,#BFE0FF)}
+.li .ic{background:rgba(255,255,255,.18);color:#fff}
+.bars .b.now{outline-color:#fff}
+.part.open b{color:var(--warn)} .part.closed b{color:var(--ok)}
+.foot a{color:#fff}
+/* hero */
+.hero{text-align:center;padding:18px 0 20px}
+.hero .pct{font-family:var(--mono);font-size:84px;font-weight:500;line-height:1;letter-spacing:-2px;text-shadow:0 6px 30px rgba(2,16,40,.35)}
+.hero .pct small{font-size:30px;color:var(--muted);letter-spacing:0}
+.hero .km{font-size:16px;color:var(--muted);margin-top:6px}
+.hero .chg{display:none;color:#fff}
+.hero.charging .chg{display:inline}
+.hero .bar{height:10px;border-radius:5px;background:rgba(255,255,255,.2);border:1px solid rgba(255,255,255,.35);margin:16px auto 0;max-width:280px;overflow:hidden}
+.hero .bar span{display:block;height:100%;width:calc(var(--p)*1%);background:linear-gradient(90deg,#BFE0FF,#FFFFFF);border-radius:5px;transition:width 1.2s var(--ease)}
+.hero.charging .bar span{background:linear-gradient(90deg,#BFE0FF,#FFFFFF,#BFE0FF);background-size:200% 100%;animation:flow 2s linear infinite}
+@keyframes flow{to{background-position:-200% 0}}
+.tg{color:var(--green)} .ty{color:var(--yellow)} .tr{color:var(--red)}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -264,11 +344,11 @@ body.locked{overflow:hidden}
 
   <!-- ============ BIL ============ -->
   <section class="view active" id="view-bil">
-    <div class="ringwrap"><div class="ring" id="ring"><div class="in">
+    <div class="hero" id="ring">
       <div class="pct" id="soc"><span class="sk">00</span><small>%</small></div>
-      <div class="km" id="range">– km</div>
-      <div class="chg"><i class="ti ti-bolt"></i> Lader</div>
-    </div></div></div>
+      <div class="km"><span id="range">– km</span><span class="chg"> · <i class="ti ti-bolt"></i> lader</span></div>
+      <div class="bar"><span></span></div>
+    </div>
     <button class="btn primary big" id="departBtn" data-heatbtn><i class="ti ti-flame"></i> <span>Varm op og afrim</span></button>
     <div class="heat" data-heatcard></div>
     <div class="grid2 stagger" style="margin-top:14px">
@@ -290,7 +370,7 @@ body.locked{overflow:hidden}
   <section class="view" id="view-klima">
     <div class="spread">
       <div class="sub" id="climateState">Klima er slukket</div>
-      <span class="tempchip" id="tempChip" title="Temperatur i bilen"><i class="ti ti-temperature"></i><span>Inde</span><b id="inTemp">–</b></span>
+      <button class="tempchip" id="tempChip" title="Temperatur i bilen"><i class="ti ti-temperature"></i><span>Inde</span><b id="inTemp"></b></button>
     </div>
     <div class="card" style="margin-top:10px">
       <div class="lbl center">Ønsket temperatur</div>
@@ -612,7 +692,10 @@ async function loadStatus(live = false) {
   btn.classList.add('spin');
   try {
     const d = await api(live ? '/api/refresh' : '/api/status', { method: live ? 'POST' : 'GET' });
+    const prevIn = status && status.interiorTemp != null ? { c: status.interiorTemp, t: status.interiorAt || status.statusTime } : null;
     status = { ...d.status, fetchedAt: Date.now(), source: d.source };
+    if (status.interiorTemp != null) status.interiorAt = status.statusTime || Date.now();
+    else if (prevIn) { status.interiorTemp = prevIn.c; status.interiorAt = prevIn.t; }
     if (live && status.interiorTemp != null) status.interiorAt = status.statusTime || Date.now();
     save(LS.status, status);
     renderStatus();
@@ -667,6 +750,7 @@ $('#lockToggle').addEventListener('click', e => {
   if (status?.locked) command('unlock', {}, 'Låse bilen op?', e.currentTarget);
   else command('lock', {}, null, e.currentTarget);
 });
+$('#tempChip').addEventListener('click', () => { toast('Måler temperaturen i bilen…', 'busy'); loadStatus(true); });
 $('#refreshBtn').addEventListener('click', () => {
   if (confirm('Hent frisk status direkte fra bilen? Det vækker bilen kortvarigt.')) { toast('Vækker bilen…', 'busy'); loadStatus(true); }
 });
@@ -974,12 +1058,12 @@ function renderStatus() {
 }
 function renderInterior() {
   let c = null, t = null;
-  if (status?.interiorTemp != null) { c = status.interiorTemp; t = status.statusTime; }
+  if (status?.interiorTemp != null) { c = status.interiorTemp; t = status.interiorAt || status.statusTime; }
   const li = data?.lastInterior;
   if (li && (!t || li.t > t)) { c = li.c; t = li.t; }
   $('#inTemp').textContent = c != null ? Math.round(c) + '°' : '–';
-  $('#tempChip').title = c != null ? 'Målt ' + ago(t) + '. Tryk ↻ for frisk måling.' : 'Tryk ↻ øverst for at måle';
-  $('#tempChip').querySelector('span').textContent = c != null ? 'Inde · ' + (Date.now() - t < 3600e3 ? hhmm(t) : ago(t)) : 'Inde';
+  $('#tempChip').title = 'Tryk for at måle nu';
+  $('#tempChip').querySelector('span').textContent = c != null ? 'Inde · ' + (Date.now() - t < 3600e3 ? 'kl. ' + hhmm(t) : ago(t)) : 'Inde · tryk for at måle';
 }
 
 // ---------- bil set oppefra ----------
