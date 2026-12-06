@@ -1,7 +1,7 @@
 # Design – MG-app
 
 Tema: Glas over havet – havblå bund med bløde bølgeformer, frostet glas ovenpå
-Layout: Floating Dock (svævende glasmenu i bunden: Bil · Klima · Lad · Pris), mobil-først, én hånd
+Layout: Floating Dock (svævende glasmenu i bunden: Bil · Klima · Lad · Pris · Overblik), mobil-først, én hånd
 Farver: baggrund gradient #0B4673 → #093A64 → #072E54 → #062648 med svage bølgeflader (#0E5384 / #041D40),
         glas rgba(255,255,255,.13) med kant rgba(255,255,255,.32), knapper rgba(255,255,255,.15) / kant .38,
         valgt knap hvid (.92) med mørk tekst #082A55, tekst #FFFFFF, dæmpet rgba(255,255,255,.80),

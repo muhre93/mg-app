@@ -752,6 +752,8 @@ async function tick(env, { manual = false } = {}) {
         const mon = (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 });
         mon.kwh += delta;
         if (price != null) mon.cost += delta * price;
+        // fordel energien på timerne (dansk tid), så Overblik kan vise bilens andel
+        await addCarEnergy(env, prev.at, now, delta);
       }
     }
     // Bil koblet til: lav en plan
@@ -798,6 +800,180 @@ async function tick(env, { manual = false } = {}) {
   return { report, status, es, plan, db, settings };
 }
 
+
+// =====================================================================
+// Bilens energi pr. time (fra Easee), gemt pr. dag: carh:YYYY-MM-DD -> [24 kWh]
+// =====================================================================
+async function addCarEnergy(env, fromMs, toMs, kwh) {
+  if (!env.DATA || !(kwh > 0) || toMs <= fromMs) return;
+  const perMs = kwh / (toMs - fromMs);
+  const byDay = {};
+  for (let t = fromMs; t < toMs; ) {
+    const p = localParts(t);
+    const hourEnd = localToUtc(p.y, p.m, p.d, p.h) + 3600e3;
+    const end = Math.min(toMs, hourEnd);
+    (byDay[p.date] ||= Array(24).fill(0))[p.h] += (end - t) * perMs;
+    t = end;
+  }
+  for (const [date, arr] of Object.entries(byDay)) {
+    const cur = (await kvGet(env, "carh:" + date, null)) || Array(24).fill(0);
+    arr.forEach((v, h) => (cur[h] = Math.round((cur[h] + v) * 1000) / 1000));
+    await kvPut(env, "carh:" + date, cur);
+  }
+}
+
+// =====================================================================
+// Eloverblik (DataHub): husets forbrug time for time
+// =====================================================================
+const ELO = "https://api.eloverblik.dk/CustomerApi/api";
+
+async function eloToken(env) {
+  const cached = await kvGet(env, "elo:token", null);
+  if (cached && Date.now() - cached.at < 12 * 3600e3) return cached.token;
+  const res = await fetch(`${ELO}/token`, { headers: { Authorization: `Bearer ${env.ELOVERBLIK_TOKEN}`, Accept: "application/json" } });
+  if (res.status === 401 || res.status === 403) throw new AppError("Eloverblik afviste nøglen. Tjek ELOVERBLIK_TOKEN (den kan være udløbet eller slettet).", 401);
+  if (res.status === 429) throw new AppError("Eloverblik har for mange forespørgsler lige nu. Prøv igen om lidt.", 429);
+  if (!res.ok) throw new AppError(`Eloverblik svarede ${res.status} ved login. Deres service er ofte langsom – prøv igen senere.`, 502);
+  const token = (await res.json())?.result;
+  if (!token) throw new AppError("Eloverblik gav ingen adgangsnøgle", 502);
+  await kvPut(env, "elo:token", { token, at: Date.now() });
+  return token;
+}
+
+async function eloFetch(env, method, path, body) {
+  const token = await eloToken(env);
+  const res = await fetch(ELO + path, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", Accept: "application/json" },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) {
+    await kvPut(env, "elo:token", null);
+    throw new AppError("Eloverblik-adgangen udløb. Prøv igen.", 401);
+  }
+  if (res.status === 429) throw new AppError("Eloverblik har for mange forespørgsler lige nu. Prøv igen om lidt.", 429);
+  if (!res.ok) throw new AppError(`Eloverblik svarede ${res.status}. Deres service er ofte langsom – prøv igen senere.`, 502);
+  return res.json();
+}
+
+async function eloMeteringPoint(env) {
+  if (env.ELOVERBLIK_MP) return env.ELOVERBLIK_MP;
+  const cached = await kvGet(env, "elo:mp", null);
+  if (cached) return cached;
+  const j = await eloFetch(env, "GET", "/meteringpoints/meteringpoints?includeAll=false");
+  const list = j?.result || [];
+  const mp = (list.find((m) => m.typeOfMP === "E17") || list[0])?.meteringPointId;
+  if (!mp) throw new AppError("Fandt intet målepunkt på Eloverblik-kontoen", 404);
+  await kvPut(env, "elo:mp", mp);
+  return mp;
+}
+
+const addDays = (date, n) => { const d = new Date(date + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+// Henter timeforbrug for [from, to] (begge inkl.) og gemmer hver dag i KV: elo:YYYY-MM-DD -> [24 kWh]
+async function eloHours(env, from, to) {
+  const out = {};
+  const missing = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const c = await kvGet(env, "elo:" + d, null);
+    if (c && c.final) out[d] = c.kwh;
+    else missing.push(d);
+  }
+  if (missing.length) {
+    const mp = await eloMeteringPoint(env);
+    const a = missing[0], b = addDays(missing[missing.length - 1], 1);
+    const j = await eloFetch(env, "POST", `/meterdata/gettimeseries/${a}/${b}/Hour`, { meteringPoints: { meteringPoint: [mp] } });
+    const doc = j?.result?.[0]?.MyEnergyData_MarketDocument;
+    for (const ts of doc?.TimeSeries || []) {
+      for (const period of ts.Period || []) {
+        const start = Date.parse(period.timeInterval.start);
+        const step = period.resolution === "PT15M" ? 15 * 60e3 : 3600e3;
+        for (const pt of period.Point || []) {
+          const t = start + (Number(pt.position) - 1) * step;
+          const lp = localParts(t);
+          (out[lp.date] ||= Array(24).fill(null));
+          const v = Number(pt["out_Quantity.quantity"]);
+          out[lp.date][lp.h] = (out[lp.date][lp.h] || 0) + (isNaN(v) ? 0 : v);
+        }
+      }
+    }
+    const todayLocal = localParts(Date.now()).date;
+    for (const d of missing) {
+      const arr = out[d];
+      if (!arr) continue;
+      const complete = arr.filter((v) => v != null).length >= 23 && d < todayLocal;
+      await kvPut(env, "elo:" + d, { kwh: arr, final: complete });
+    }
+  }
+  return out;
+}
+
+// Timepriser (kr/kWh inkl. alt) fra elpriser.org for [from, to], med de tariffer der gjaldt den dag
+async function historicPrices(settings, from, to) {
+  const net = /^\d{13}$/.test(settings.gln || "");
+  const q = new URLSearchParams({ area: settings.area || "DK1", mode: net ? "net_inkl_alt" : "inkl_alt", start: from, end: to, charges: "historical" });
+  if (net) q.set("gln", settings.gln);
+  const res = await fetch("https://elpriser.org/api/prices?" + q);
+  if (!res.ok) return { byDay: {}, net };
+  const j = await res.json();
+  const add = ((Number(settings.supplierOre) || 0) / 100) * 1.25;
+  const byDay = {};
+  for (const d of j.days || []) {
+    const arr = Array(24).fill(null);
+    for (const p of d.prices || []) if (p.price != null) arr[p.hour] = p.price + add;
+    byDay[d.date] = arr;
+  }
+  return { byDay, net };
+}
+
+async function usage(env, from, to) {
+  if (!env.ELOVERBLIK_TOKEN) throw new AppError("ELOVERBLIK_TOKEN mangler som Secret i Cloudflare", 400);
+  if (!env.DATA) throw new AppError("Lageret (KV-binding DATA) mangler i Cloudflare", 400);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new AppError("Ugyldig periode", 400);
+  const span = (Date.parse(to) - Date.parse(from)) / 86400e3 + 1;
+  if (span > 400) throw new AppError("Vælg højst 400 dage ad gangen", 400);
+  const settings = await getSettings(env);
+  const [kwhDays, prices] = await Promise.all([eloHours(env, from, to), historicPrices(settings, from, to)]);
+  const days = [];
+  let latest = null;
+  for (let d = from; d <= to; d = addDays(d, 1)) {
+    const k = kwhDays[d];
+    const pr = prices.byDay[d] || [];
+    const car = (await kvGet(env, "carh:" + d, null)) || null;
+    if (!k || !k.some((v) => v != null)) { days.push({ date: d, kwh: null }); continue; }
+    latest = d;
+    const hours = k.map((v, h) => ({ h, kwh: v, price: pr[h] ?? null, cost: v != null && pr[h] != null ? v * pr[h] : null, car: car ? car[h] : null }));
+    const kwh = hours.reduce((a, x) => a + (x.kwh || 0), 0);
+    const priced = hours.filter((x) => x.cost != null);
+    const cost = priced.reduce((a, x) => a + x.cost, 0);
+    const pricedKwh = priced.reduce((a, x) => a + x.kwh, 0);
+    const carKwh = car ? Math.min(kwh, car.reduce((a, x) => a + (x || 0), 0)) : null;
+    days.push({
+      date: d, kwh: Math.round(kwh * 1000) / 1000, cost: Math.round(cost * 100) / 100,
+      avg: pricedKwh ? Math.round((cost / pricedKwh) * 100) / 100 : null,
+      car: carKwh != null ? Math.round(carKwh * 100) / 100 : null,
+      complete: k.filter((v) => v != null).length >= 23,
+      hours: span <= 7 ? hours.map((x) => ({ ...x, kwh: x.kwh != null ? Math.round(x.kwh * 1000) / 1000 : null, cost: x.cost != null ? Math.round(x.cost * 100) / 100 : null })) : undefined,
+    });
+  }
+  const withData = days.filter((d) => d.kwh != null);
+  const totals = {
+    kwh: Math.round(withData.reduce((a, d) => a + d.kwh, 0) * 100) / 100,
+    cost: Math.round(withData.reduce((a, d) => a + (d.cost || 0), 0) * 100) / 100,
+    car: withData.some((d) => d.car != null) ? Math.round(withData.reduce((a, d) => a + (d.car || 0), 0) * 100) / 100 : null,
+    days: withData.length,
+  };
+  totals.avg = totals.kwh ? Math.round((totals.cost / totals.kwh) * 100) / 100 : null;
+  return { from, to, latest, netTariff: prices.net, totals, days };
+}
+
+// Seneste dag Eloverblik har data for (prøver de sidste 5 dage)
+async function latestUsageDate(env) {
+  const today = localParts(Date.now()).date;
+  const r = await usage(env, addDays(today, -5), addDays(today, -1));
+  return r.latest;
+}
+
 // =====================================================================
 // HTTP
 // =====================================================================
@@ -817,7 +993,7 @@ function authorized(request, url, env) {
 
 function publicData(db, plan, settings, env) {
   return {
-    features: { storage: Boolean(env.DATA), easee: Boolean(env.EASEE_USER && env.EASEE_PASS) },
+    features: { storage: Boolean(env.DATA), easee: Boolean(env.EASEE_USER && env.EASEE_PASS), eloverblik: Boolean(env.ELOVERBLIK_TOKEN) },
     settings,
     plan,
     easee: db.easee,
@@ -942,6 +1118,24 @@ export default {
         await kvPut(env, "plan", plan);
         await kvPut(env, "db", db);
         return json({ ok: true, plan, easee: es });
+      }
+
+      if (route === "/api/usage") {
+        const today = localParts(Date.now()).date;
+        let from = url.searchParams.get("from"), to = url.searchParams.get("to");
+        const preset = url.searchParams.get("preset");
+        if (preset) {
+          const latest = (await latestUsageDate(env)) || addDays(today, -1);
+          const n = { yesterday: 1, "3d": 3, "7d": 7, "30d": 30 }[preset] || 1;
+          to = latest;
+          from = addDays(latest, -(n - 1));
+        }
+        if (to > addDays(today, -1)) to = addDays(today, -1);
+        const r = await usage(env, from, to);
+        // i dag: kun bilens opladning (Eloverblik har ikke i dag endnu)
+        const carToday = await kvGet(env, "carh:" + today, null);
+        r.today = { date: today, carKwh: carToday ? Math.round(carToday.reduce((a, x) => a + (x || 0), 0) * 100) / 100 : 0 };
+        return json({ ok: true, ...r });
       }
 
       if (route === "/api/tick" && request.method === "POST") {

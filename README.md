@@ -18,6 +18,8 @@ MG kan ændre deres API, og så kan dele holde op med at virke.
    - `MG_PASS` – adgangskoden
    - `ACCESS_KEY` – langt, hemmeligt kodeord
    - `EASEE_USER` / `EASEE_PASS` – login til Easee-appen (til smart opladning og statistik)
+   - `ELOVERBLIK_TOKEN` – token fra eloverblik.dk (Min profil → Datadeling) til fanen Overblik
+   - `ELOVERBLIK_MP` – valgfri: målepunkt-ID (18 cifre), hvis kontoen har flere målere
 4. **Lager:** Storage & databases → Workers KV → opret `MG_DATA`. Workeren → Settings → Bindings → KV namespace, variabelnavn `DATA`.
 5. **Kvarter-trigger:** Workeren → Settings → Trigger Events → Cron `*/15 * * * *`.
 
@@ -44,6 +46,7 @@ aldrig i repoet, som er offentligt.
 | GET | `/api/data` | Indstillinger, ladeplan, Easee, ture, statistik (`?live=1` = frisk Easee) |
 | POST | `/api/settings` | Gem indstillinger (delvist) |
 | POST | `/api/plan` | `{ "hours": 6\|12\|18\|24 }` eller `{ "mode": "now"\|"off" }` |
+| GET | `/api/usage` | Husets forbrug og pris fra Eloverblik: `?preset=yesterday\|3d\|7d\|30d` eller `?from=YYYY-MM-DD&to=YYYY-MM-DD` |
 | POST | `/api/tick` | Kør kvarterets opgaver med det samme (test) |
 | GET | `/api/raw` | Rå MG-data til fejlsøgning |
 
@@ -57,6 +60,7 @@ MG S6 kan kun styre alle fire ruder samlet (luk / udluft / åbn).
 ## Datakilder
 - Elpriser og ugeprognose: [elpriser.org](https://elpriser.org) (spotpris fra Energinet / Nord Pool)
 - Netselskab-opslag: elpriser.org + Energinets Energi Data Service
+- Husets forbrug: Eloverblik (DataHub), typisk 1–2 dage forsinket; historiske timepriser fra elpriser.org med de tariffer, der gjaldt på dagen
 
 ## Næste trin
 - Elselskabets tillæg automatisk fra elpris.dk

@@ -112,7 +112,7 @@ button.tile::after{content:"\ea61";font-family:'tabler-icons';position:absolute;
 @keyframes rise{from{transform:translateY(6px)}}
 nav.dock{position:fixed;left:0;right:0;bottom:0;background:rgba(12,26,56,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-top:1px solid var(--line);padding:8px 8px calc(8px + var(--safe-b));display:flex;justify-content:center;z-index:20}
 nav.dock .in{display:flex;justify-content:space-around;max-width:520px;width:100%;position:relative}
-nav.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--dim);min-width:64px;min-height:48px;justify-content:center;transition:color .25s;position:relative;z-index:1}
+nav.dock button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--dim);min-width:56px;flex:1;min-height:48px;justify-content:center;transition:color .25s;position:relative;z-index:1}
 nav.dock button i{font-size:24px;transition:transform .3s var(--spring)}
 nav.dock button.active{color:var(--accent-2)}
 nav.dock button.active i{transform:translateY(-2px) scale(1.08)}
@@ -300,7 +300,7 @@ body::after{background:#041D40;opacity:.45;clip-path:ellipse(85% 26% at 8% 104%)
 nav.dock{left:12px;right:12px;bottom:calc(10px + var(--safe-b));border-radius:24px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.38);padding:6px;-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);box-shadow:0 10px 30px rgba(2,16,40,.35)}
 nav.dock button{color:rgba(255,255,255,.75)}
 nav.dock button.active{color:var(--ink)}
-nav.dock .pill-bg{background:#fff;top:3px;height:48px;width:72px;border-radius:18px;transition:transform .35s cubic-bezier(.25,.8,.25,1)}
+nav.dock .pill-bg{background:#fff;top:3px;height:48px;width:66px;border-radius:18px;transition:transform .35s cubic-bezier(.25,.8,.25,1)}
 nav.dock button.active i{transform:none}
 body{padding-bottom:calc(100px + var(--safe-b))}
 .toast{bottom:calc(104px + var(--safe-b))}
@@ -325,6 +325,17 @@ body{padding-bottom:calc(100px + var(--safe-b))}
 @keyframes flow{to{background-position:-200% 0}}
 .tg{color:var(--green)} .ty{color:var(--yellow)} .tr{color:var(--red)}
 
+/* Overblik */
+.ovbars{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:12px;position:relative}
+.ovbars .b{flex:1;border-radius:4px 4px 1px 1px;min-height:2px;position:relative;transform-origin:bottom;animation:grow .6s var(--ease) both;animation-delay:calc(var(--i)*8ms);opacity:.92}
+.ovbars .b .car{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.85);border-radius:0 0 1px 1px}
+.ovbars .b.sel{outline:2px solid #fff;outline-offset:1px;opacity:1}
+.ovbars .sep{width:1px;align-self:stretch;background:rgba(255,255,255,.25);margin:0 2px}
+.ovsel{min-height:20px;font-size:13px;color:var(--muted);margin-top:8px}
+.daterow{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end;margin-top:10px}
+.daterow input{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--btn-line);background:var(--btn);color:#fff;padding:0 10px;font:inherit;font-size:15px;color-scheme:dark}
+.carbar{height:10px;border-radius:5px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:8px}
+.carbar span{display:block;height:100%;background:#fff;border-radius:5px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -488,6 +499,44 @@ body{padding-bottom:calc(100px + var(--safe-b))}
     <div class="days" id="days"></div>
     <div class="foot" id="priceFoot"></div>
   </section>
+
+  <!-- ============ OVERBLIK ============ -->
+  <section class="view" id="view-overblik">
+    <div class="seg" id="ovRange">
+      <button class="btn sm on" data-p="yesterday">Seneste</button><button class="btn sm" data-p="3d">3 dage</button>
+      <button class="btn sm" data-p="7d">7 dage</button><button class="btn sm" data-p="custom">Periode</button>
+    </div>
+    <div class="daterow" id="ovPeriod" style="display:none">
+      <label class="lbl">Fra<input type="date" id="ovFrom"></label>
+      <label class="lbl">Til<input type="date" id="ovTo"></label>
+      <button class="btn sm" id="ovGo" style="width:auto;padding:0 16px">Vis</button>
+    </div>
+    <div class="sub" id="ovLatest" style="margin:10px 2px 0"></div>
+    <div id="ovBody">
+      <div class="grid3" style="margin-top:10px">
+        <div class="stat"><div class="lbl">Forbrug</div><div class="n" id="ovKwh">–</div><div class="lbl">kWh</div></div>
+        <div class="stat"><div class="lbl">Pris</div><div class="n" id="ovKr">–</div><div class="lbl">kr</div></div>
+        <div class="stat"><div class="lbl">Snit</div><div class="n" id="ovAvg">–</div><div class="lbl">kr/kWh</div></div>
+      </div>
+      <div class="card" style="margin-top:10px">
+        <div class="spread"><div class="lbl" id="ovChartTitle">Forbrug pr. time</div>
+          <div class="seg" id="ovMetric" style="width:auto"><button class="btn sm on" data-m="kwh" style="min-height:34px;padding:0 12px">kWh</button><button class="btn sm" data-m="kr" style="min-height:34px;padding:0 12px">kr</button></div></div>
+        <div class="ovbars" id="ovBars"></div>
+        <div class="axis" id="ovAxis"></div>
+        <div class="ovsel" id="ovSel">Tryk på en søjle for detaljer.</div>
+        <div class="legend"><span><i class="g"></i>Billig time</span><span><i class="y"></i>Middel</span><span><i class="r"></i>Dyr</span><span><i style="background:#fff"></i>Bilen</span></div>
+      </div>
+      <div class="card" style="margin-top:10px" id="ovCarCard">
+        <div class="spread"><div class="lbl">Heraf bilen (Easee)</div><div class="mono" id="ovCar">–</div></div>
+        <div class="carbar"><span id="ovCarBar" style="width:0"></span></div>
+        <div class="sub" id="ovCarSub" style="margin-top:6px"></div>
+      </div>
+      <div class="section-t">Dag for dag</div>
+      <div class="list" id="ovDays"></div>
+    </div>
+    <div class="card" style="margin-top:10px" id="ovToday"></div>
+    <div class="foot" id="ovFoot">Forbrug fra Eloverblik (DataHub). Priser fra elpriser.org med de tariffer, der gjaldt på dagen, inkl. moms, afgift, nettarif og dit elselskabs tillæg. Abonnementer er ikke med.</div>
+  </section>
 </div>
 
 <nav class="dock"><div class="in" id="dock">
@@ -496,6 +545,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
   <button data-view="klima"><i class="ti ti-temperature"></i>Klima</button>
   <button data-view="lad"><i class="ti ti-bolt"></i>Lad</button>
   <button data-view="pris"><i class="ti ti-chart-bar"></i>Pris</button>
+  <button data-view="overblik"><i class="ti ti-report-analytics"></i>Overblik</button>
 </div></nav>
 
 <div class="toast" id="toast"><i class="ti ti-loader-2"></i><span></span></div>
@@ -630,7 +680,7 @@ const dayName = (ms) => new Date(ms).toLocaleDateString('da-DK', { weekday: 'sho
 const vibe = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
 
 // ---------- navigation ----------
-const VIEWS = ['bil', 'klima', 'lad', 'pris'];
+const VIEWS = ['bil', 'klima', 'lad', 'pris', 'overblik'];
 let currentView = 'bil';
 let pillPlaced = false;
 function moveDockPill() {
@@ -651,6 +701,7 @@ function show(view) {
   moveDockPill();
   if (view === 'pris') loadPrices();
   if (view === 'lad') loadData(true);
+  if (view === 'overblik') loadUsage();
   history.replaceState(null, '', location.pathname + '#' + view);
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
@@ -1135,6 +1186,7 @@ function renderTrips() {
 
 // ---------- render: data fra Workeren ----------
 function renderData() {
+  if (currentView === 'overblik' && !usageRes) loadUsage();
   renderSchedules();
   renderInterior();
   const t = data?.trips?.[0];
@@ -1343,6 +1395,101 @@ function renderPrices(mode) {
   $('#priceFoot').innerHTML = `Farverne viser billig (grøn), middel (gul) og dyr (rød) i forhold til samme dag. Ugens farvekant viser dagen i forhold til resten af ugen. Priser og prognose: <a href="https://elpriser.org" target="_blank" rel="noopener">elpriser.org</a>. Prognosen er et bud, ikke en garanti.` + (net ? '' : ' Tilføj dit netselskab i indstillinger for at få nettariffen med.');
 }
 $$('#dayTabs button').forEach(b => b.addEventListener('click', () => { priceDay = Number(b.dataset.d); selectedHour = null; vibe(6); loadPrices(); renderPrices(/^\d{13}$/.test(cfg.gln) ? 'net_inkl_alt' : 'inkl_alt'); }));
+
+// ---------- overblik (Eloverblik) ----------
+let usageRes = null, ovPreset = 'yesterday', ovMetric = 'kwh', ovSelIdx = null;
+const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const dLong = (iso) => new Date(iso + 'T12:00').toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+async function loadUsage(force = false) {
+  const f = data?.features || {};
+  if (data && !f.eloverblik) {
+    $('#ovBody').style.display = 'none';
+    $('#ovLatest').innerHTML = '';
+    $('#ovToday').innerHTML = `<div class="empty"><i class="ti ti-plug-connected-x"></i>Eloverblik er ikke forbundet endnu.<br>Læg dit token fra eloverblik.dk (Min profil → Datadeling) som Secret <b>ELOVERBLIK_TOKEN</b> i Cloudflare, og indsæt den nyeste Worker.</div>`;
+    return;
+  }
+  $('#ovBody').style.display = '';
+  let q;
+  if (ovPreset === 'custom') {
+    const a = $('#ovFrom').value, b = $('#ovTo').value;
+    if (!a || !b) { $('#ovLatest').textContent = 'Vælg fra- og til-dato og tryk Vis.'; return; }
+    if (a > b) { $('#ovLatest').innerHTML = '<span class="tr">Fra-datoen skal ligge før til-datoen.</span>'; return; }
+    q = `from=${a}&to=${b}`;
+  } else q = `preset=${ovPreset}`;
+  const key = 'mgapp.usage.' + q;
+  const cached = load(key, null);
+  if (cached && !force) { usageRes = cached.r; renderUsage(); if (Date.now() - cached.at < 30 * 60e3) return; }
+  if (!cached) { $('#ovLatest').innerHTML = '<span class="sk">Henter forbrug fra Eloverblik…</span>'; ['#ovKwh', '#ovKr', '#ovAvg'].forEach(s => $(s).innerHTML = '<span class="sk">000</span>'); }
+  try {
+    const r = await api('/api/usage?' + q);
+    usageRes = r; save(key, { at: Date.now(), r });
+    ovSelIdx = null;
+    renderUsage();
+  } catch (e) {
+    $('#ovLatest').innerHTML = `<span class="tr">${esc(e.message)}</span>`;
+  }
+}
+function renderUsage() {
+  const r = usageRes;
+  if (!r) return;
+  const t = r.totals || {};
+  $('#ovLatest').innerHTML = r.latest
+    ? `${r.from === r.to ? dLong(r.from) : dLong(r.from) + ' – ' + dLong(r.to)} · nyeste data: ${dLong(r.latest)} · Eloverblik er typisk 1–2 dage bagud`
+    : 'Eloverblik har ingen data for perioden endnu.';
+  $('#ovKwh').textContent = t.kwh != null ? fmt(t.kwh, t.kwh < 100 ? 1 : 0) : '–';
+  $('#ovKr').textContent = t.cost != null ? fmt(t.cost, t.cost < 100 ? 2 : 0) : '–';
+  $('#ovAvg').textContent = t.avg != null ? kr(t.avg) : '–';
+  // søjler: timer for 1–3 dage, ellers dage
+  const days = (r.days || []).filter(d => d.kwh != null);
+  const hourly = days.length && days.length <= 3 && days.every(d => d.hours);
+  let items = [];
+  if (hourly) days.forEach((d, di) => d.hours.forEach(h => items.push({ label: `${dLong(d.date)} kl. ${String(h.h).padStart(2, '0')}–${String((h.h + 1) % 24).padStart(2, '0')}`, kwh: h.kwh, cost: h.cost, price: h.price, car: h.car, sep: di > 0 && h.h === 0 })));
+  else items = days.map(d => ({ label: dLong(d.date), kwh: d.kwh, cost: d.cost, price: d.avg, car: d.car }));
+  $('#ovChartTitle').textContent = hourly ? (ovMetric === 'kwh' ? 'Forbrug pr. time' : 'Pris pr. time') : (ovMetric === 'kwh' ? 'Forbrug pr. dag' : 'Pris pr. dag');
+  const val = (x) => (ovMetric === 'kwh' ? x.kwh : x.cost) || 0;
+  const max = Math.max(0.001, ...items.map(val));
+  const cls = classer(items.map(x => x.price).filter(v => v != null));
+  $('#ovBars').innerHTML = items.map((x, i) => `${x.sep ? '<span class="sep"></span>' : ''}<div class="b ${x.price != null ? cls(x.price) : ''}${i === ovSelIdx ? ' sel' : ''}" data-i="${i}" style="--i:${i};height:${Math.max(1.5, val(x) / max * 100)}%;${x.price == null ? 'background:rgba(255,255,255,.35)' : ''}">${ovMetric === 'kwh' && x.car ? `<span class="car" style="height:${Math.min(100, x.car / Math.max(x.kwh, 0.001) * 100)}%"></span>` : ''}</div>`).join('');
+  $$('#ovBars .b').forEach(b => b.addEventListener('click', () => { const i = Number(b.dataset.i); ovSelIdx = ovSelIdx === i ? null : i; vibe(5); renderUsage(); }));
+  const ax = hourly ? (days.length === 1 ? ['00', '06', '12', '18', '23'] : days.map(d => dLong(d.date))) : items.length ? [items[0].label, items[items.length - 1].label] : [];
+  $('#ovAxis').innerHTML = ax.map(a => `<span>${esc(a)}</span>`).join('');
+  const sel = ovSelIdx != null ? items[ovSelIdx] : null;
+  $('#ovSel').innerHTML = sel ? `<b style="color:#fff">${esc(sel.label)}</b> · ${fmt(sel.kwh, 2)} kWh · ${sel.cost != null ? kr(sel.cost) + ' kr' : 'pris mangler'}${sel.price != null ? ' · ' + kr(sel.price) + ' kr/kWh' : ''}${sel.car ? ' · bilen ' + fmt(sel.car, 1) + ' kWh' : ''}` : 'Tryk på en søjle for detaljer.';
+  // bilens andel
+  if (t.car != null && t.kwh) {
+    const pct = Math.round(t.car / t.kwh * 100);
+    $('#ovCar').textContent = `${fmt(t.car, 1)} kWh · ${pct} %`;
+    $('#ovCarBar').style.width = pct + '%';
+    $('#ovCarSub').textContent = `Resten af huset brugte ${fmt(t.kwh - t.car, 1)} kWh.`;
+    $('#ovCarCard').style.display = '';
+  } else {
+    $('#ovCar').textContent = '–'; $('#ovCarBar').style.width = '0';
+    $('#ovCarSub').textContent = 'Bilens andel vises for dage, hvor Workeren har målt Easee-opladningen.';
+  }
+  // dag for dag
+  $('#ovDays').innerHTML = (r.days || []).slice().reverse().map((d, i) => `<div class="li" style="--i:${i}">
+      <div class="ic"><i class="ti ti-calendar"></i></div>
+      <div><div class="t">${dLong(d.date)}</div><div class="s">${d.kwh == null ? 'ingen data endnu' : (d.avg != null ? kr(d.avg) + ' kr/kWh' : '') + (d.car ? ` · bilen ${fmt(d.car, 1)} kWh` : '') + (d.complete === false ? ' · ufuldstændig' : '')}</div></div>
+      <div class="rv">${d.kwh != null ? fmt(d.kwh, 1) + ' kWh' : '–'}<small>${d.cost != null ? kr(d.cost) + ' kr' : ''}</small></div></div>`).join('');
+  $('#ovDays').classList.add('stagger');
+  // i dag
+  const td = r.today;
+  $('#ovToday').innerHTML = `<div class="spread"><div><div class="lbl">I dag indtil nu</div><div class="val">Bilen: ${fmt(td?.carKwh || 0, 1)} kWh</div></div><i class="ti ti-clock" style="font-size:22px;color:var(--muted)"></i></div>
+    <div class="sub" style="margin-top:6px">Husets samlede forbrug for i dag kommer i Eloverblik om 1–2 dage. Bilens opladning måles live via Easee.</div>`;
+}
+$$('#ovRange button').forEach(b => b.addEventListener('click', () => {
+  ovPreset = b.dataset.p; vibe(6);
+  $$('#ovRange button').forEach(x => x.classList.toggle('on', x === b));
+  $('#ovPeriod').style.display = ovPreset === 'custom' ? '' : 'none';
+  if (ovPreset === 'custom' && !$('#ovFrom').value) {
+    const to = new Date(); to.setDate(to.getDate() - 2); const from = new Date(to); from.setDate(from.getDate() - 13);
+    $('#ovFrom').value = isoDay(from); $('#ovTo').value = isoDay(to);
+  }
+  ovSelIdx = null;
+  loadUsage();
+}));
+$('#ovGo').addEventListener('click', () => { ovSelIdx = null; loadUsage(true); });
+$$('#ovMetric button').forEach(b => b.addEventListener('click', () => { ovMetric = b.dataset.m; $$('#ovMetric button').forEach(x => x.classList.toggle('on', x === b)); vibe(5); renderUsage(); }));
 
 // ---------- indstillinger ----------
 const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit', defHours: 'sDefHours', auto: 'sAuto' };
