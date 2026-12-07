@@ -642,13 +642,20 @@ async function steerCharger(env, db, plan, es) {
   if (want === undefined) return null;
   // Undgå at sende samme kommando igen inden for 10 minutter
   const recent = plan.mode !== "stop" && db.lastEaseeCmd && now - db.lastEaseeCmd.at < 10 * 60e3 ? db.lastEaseeCmd.cmd : null;
+  if (es.opMode === 3) db.pausedByUs = false;
   if (want && es.opMode !== 3) {
-    const cmd = es.opMode === 2 ? "start_charging" : "resume_charging";
-    if (recent !== cmd) await easeeCommand(env, db, cmd);
+    // Har vi selv sat laderen på pause, skal den genoptages (resume) – Easee ignorerer "start" efter en pause.
+    // Virker den ene kommando ikke inden næste kvarter, prøves den anden.
+    const last = db.lastEaseeCmd && now - db.lastEaseeCmd.at < 25 * 60e3 ? db.lastEaseeCmd.cmd : null;
+    let cmd = db.pausedByUs || es.opMode === 6 ? "resume_charging" : "start_charging";
+    if (last === "resume_charging") cmd = "start_charging";
+    else if (last === "start_charging") cmd = "resume_charging";
+    await easeeCommand(env, db, cmd);
     return cmd;
   }
   if (!want && es.opMode === 3) {
     if (recent !== "pause_charging") await easeeCommand(env, db, "pause_charging");
+    db.pausedByUs = true;
     return "pause_charging";
   }
   return null;
