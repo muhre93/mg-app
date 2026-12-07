@@ -519,7 +519,9 @@ async function recomputePlan(env, plan, settings, db, status) {
   if (!plan || plan.mode !== "smart") return plan;
   const hours = await getPrices(env, settings, db);
   const soc = status?.soc ?? plan.soc;
-  const target = status?.targetSoc || Number(settings.homeLimit) || 80;
+  const ov = await kvGet(env, "limitOverride", null);
+  const ovValid = ov && Date.now() - ov.at < 24 * 3600e3 && !(status?.statusTime && status.statusTime > ov.at + 60e3);
+  const target = (ovValid ? ov.pct : null) || status?.targetSoc || Number(settings.homeLimit) || 80;
   const cap = Number(settings.capKwh) || 0;
   const kw = Number(settings.kw) || 11;
   const now = Date.now();
@@ -1050,6 +1052,7 @@ export default {
         if (!fn) return json({ ok: false, error: `Ukendt kommando: ${body.cmd}` }, 400);
         const result = await withSession(env, () => fn(body, {}));
         if (result?.failureType) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${result.failureType})` }, 502);
+        if (body.cmd === "charge_limit" && env.DATA) await kvPut(env, "limitOverride", { pct: Number(body.percent), at: Date.now() });
         return json({ ok: true, cmd: body.cmd });
       }
 

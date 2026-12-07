@@ -1,6 +1,6 @@
 // Service worker: gør appen hurtig at åbne og installerbar.
 // App-filerne caches; status fra bilen og elpriser hentes altid frisk.
-const CACHE = 'mgapp-v11';
+const CACHE = 'mgapp-v12';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

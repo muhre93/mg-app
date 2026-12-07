@@ -414,7 +414,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
       </div>
     </div>
 
-    <div class="section-t">Planlagt opvarmning</div>
+    <div class="section-t">Planlagt opvarmning <span class="pill" data-tznote style="display:none">dansk tid</span></div>
     <div class="list" id="schedules"></div>
     <div class="card" id="schedAddCard" style="margin-top:10px">
       <div class="lbl">Bilen skal være varm kl.</div>
@@ -445,7 +445,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
       </div>
     </div>
 
-    <div class="section-t">Smart opladning <span class="pill" id="planPill">–</span></div>
+    <div class="section-t">Smart opladning <span class="row" style="gap:6px"><span class="pill" data-tznote style="display:none">dansk tid</span><span class="pill" id="planPill">–</span></span></div>
     <div class="card">
       <div class="lbl">Bilen skal være ladet inden for</div>
       <div class="seg" style="margin:8px 0 8px" id="winBtns">
@@ -493,7 +493,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
       <div class="axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
       <div class="legend"><span><i class="g"></i>Billig</span><span><i class="y"></i>Middel</span><span><i class="r"></i>Dyr</span></div>
     </div>
-    <div class="section-t">Time for time</div>
+    <div class="section-t">Time for time <span class="pill" data-tznote style="display:none">dansk tid</span></div>
     <div class="hours" id="hours"></div>
     <div class="section-t">Ugen <span class="pill" id="fcPill">prognose</span></div>
     <div class="days" id="days"></div>
@@ -675,8 +675,20 @@ let editingSchedule = null;
 const fmt = (n, d = 0) => n == null || isNaN(n) ? '–' : Number(n).toLocaleString('da-DK', { minimumFractionDigits: d, maximumFractionDigits: d });
 const kr = (n) => fmt(n, 2);
 const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isNaN(n) ? 0 : n; };
-const hhmm = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
-const dayName = (ms) => new Date(ms).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short' }).replace('.', '');
+// Alle tider vises i dansk tid, hvor bilen og elprisen er – også når telefonen er på fx færøsk tid
+const TZ = 'Europe/Copenhagen';
+const hhmm = (ms) => new Date(ms).toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const dayName = (ms) => new Date(ms).toLocaleDateString('da-DK', { weekday: 'short', day: 'numeric', month: 'short', timeZone: TZ }).replace('.', '');
+function dkParts(ms = Date.now()) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' }).formatToParts(new Date(ms));
+  const g = (t) => f.find(x => x.type === t)?.value;
+  return { y: +g('year'), m: +g('month'), d: +g('day'), h: +g('hour'), min: +g('minute'), wd: { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 }[g('weekday')], date: `${g('year')}-${g('month')}-${g('day')}` };
+}
+function dkToMs(y, m, d, h = 0, min = 0) {
+  const guess = Date.UTC(y, m - 1, d, h, min), p = dkParts(guess);
+  return guess - (Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) - guess);
+}
+const tzDiff = (() => { try { const n = Date.now(), p = dkParts(n), l = new Date(n); return p.h !== l.getHours(); } catch { return false; } })();
 const vibe = (ms = 12) => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
 
 // ---------- navigation ----------
@@ -790,6 +802,27 @@ const LABELS = {
   windows: 'Ruder', seat_heat: 'Sædevarme', steering_heat: 'Rattvarme', charge_start: 'Starter ladning',
   charge_stop: 'Stopper ladning', charge_limit: 'Ladegrænse', battery_heat: 'Batteriopvarmning',
 };
+// Når bilen har bekræftet en kommando, viser appen den nye værdi med det samme,
+// indtil bilen selv melder en nyere status ind (højst 20 min).
+const PENDING_FOR = { charge_limit: (b) => ({ targetSoc: b.percent }), lock: () => ({ locked: true }), unlock: () => ({ locked: false }),
+  charge_start: () => ({ charging: true }), charge_stop: () => ({ charging: false }) };
+function setPending(cmd, body) {
+  const f = PENDING_FOR[cmd]; if (!f) return;
+  const p = load('mgapp.pending', {});
+  for (const [k, v] of Object.entries(f(body))) p[k] = { v, at: Date.now() };
+  save('mgapp.pending', p);
+}
+function applyPending(st) {
+  if (!st) return st;
+  const p = load('mgapp.pending', {}), out = { ...st }; let changed = false;
+  for (const [k, o] of Object.entries(p)) {
+    const fresh = Date.now() - o.at < 20 * 60e3 && !(st.statusTime && st.statusTime > o.at + 30e3 && st[k] === o.v);
+    if (fresh && !(st.statusTime && st.statusTime > o.at + 30e3)) { out[k] = o.v; out._pending = true; }
+    else { delete p[k]; changed = true; }
+  }
+  if (changed) save('mgapp.pending', p);
+  return out;
+}
 async function command(cmd, body = {}, confirmText, btn) {
   if (confirmText && !confirm(confirmText)) return false;
   vibe();
@@ -799,6 +832,10 @@ async function command(cmd, body = {}, confirmText, btn) {
     await api('/api/command', { method: 'POST', body: { cmd, ...body } });
     toast('Udført: ' + (LABELS[cmd] || cmd), 'ok', 3000);
     vibe(30);
+    setPending(cmd, body);
+    renderStatus();
+    // ny ladegrænse: lav ladeplanen om med det samme
+    if (cmd === 'charge_limit' && data?.plan?.mode === 'smart' && data.plan.hours) setPlan({ hours: data.plan.hours, quiet: true });
     setTimeout(() => loadStatus(false), 6000);
     return true;
   } catch (e) {
@@ -948,11 +985,10 @@ function dayText(days) {
 }
 function nextRun(s) {
   if (!s.enabled) return null;
-  const [h, m] = s.time.split(':').map(Number), now = new Date();
+  const [h, m] = s.time.split(':').map(Number), now = Date.now(), t = dkParts(now);
   for (let i = 0; i < 8; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m);
-    const wd = d.getDay() || 7;
-    if (d > now && (s.days || []).includes(wd)) return d;
+    const ms = dkToMs(t.y, t.m, t.d + i, h, m);
+    if (ms > now && (s.days || []).includes(dkParts(ms).wd)) return new Date(ms);
   }
   return null;
 }
@@ -969,7 +1005,7 @@ function renderSchedules() {
   if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-alarm"></i></div>
-      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long' })} kl. ${esc(s.time)}</div>` : ''; })()}</button>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long', timeZone: TZ })} kl. ${esc(s.time)}</div>` : ''; })()}</button>
       <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
     </div>`).join('');
   el.classList.add('stagger');
@@ -1031,15 +1067,17 @@ $('#schedDelete').addEventListener('click', async () => {
 // ---------- lad ----------
 $$('[data-pct]').forEach(b => b.addEventListener('click', () => {
   const pct = Number(b.dataset.pct);
-  command('charge_limit', { percent: pct }, pct === 100 ? 'Sætte ladegrænsen til 100 %?' : null, b);
+  $$('[data-pct]').forEach(x => x.classList.toggle('on', x === b));
+  command('charge_limit', { percent: pct }, pct === 100 ? 'Sætte ladegrænsen til 100 %?' : null, b).then(ok => { if (!ok) renderStatus(); });
 }));
 async function setPlan(body, btn) {
-  vibe(); btn?.classList.add('busy');
+  const quiet = body.quiet; delete body.quiet;
+  if (!quiet) vibe(); btn?.classList.add('busy');
   try {
     const r = await api('/api/plan', { method: 'POST', body });
     data = { ...(data || {}), plan: r.plan, easee: r.easee || data?.easee };
     save(LS.data, data); renderData();
-    toast(body.mode === 'now' ? 'Lader nu' : body.mode === 'stop' ? 'Opladning stoppet' : body.mode === 'off' ? 'Easee styrer selv' : `Plan: færdig inden for ${body.hours} t`, 'ok', 2500);
+    if (!quiet) toast(body.mode === 'now' ? 'Lader nu' : body.mode === 'stop' ? 'Opladning stoppet' : body.mode === 'off' ? 'Easee styrer selv' : `Plan: færdig inden for ${body.hours} t`, 'ok', 2500);
   } catch (e) { toast(e.message, 'bad', 4000); }
   finally { btn?.classList.remove('busy'); }
 }
@@ -1074,7 +1112,7 @@ function ago(ts) {
 const OPEN_NAMES = { driver: 'førerdør', passenger: 'passagerdør', rearLeft: 'bagdør V', rearRight: 'bagdør H', boot: 'bagklap', bonnet: 'motorhjelm' };
 function renderStatus() {
   if (!status) return;
-  const s = status;
+  const s = applyPending(status);
   $('#carName').textContent = s.car?.model ? s.car.model.replace('MGS6', 'S6').replace(/^MG\s+MG\b/, 'MG') : 'MG';
   $('#updated').textContent = 'Bilen meldte ind ' + ago(s.statusTime);
   $('#liveDot').classList.toggle('live', s.statusTime && Date.now() - s.statusTime < 20 * 60e3);
@@ -1328,7 +1366,7 @@ function hourList() {
   for (const d of prices?.days || []) for (const p of d.prices || []) {
     if (p.price == null) continue;
     const [y, mo, da] = d.date.split('-').map(Number);
-    out.push({ t: new Date(y, mo - 1, da, p.hour), price: p.price + supplierAdd(), forecast: d.type === 'forecast' });
+    out.push({ t: new Date(dkToMs(y, mo, da, p.hour)), price: p.price + supplierAdd(), forecast: d.type === 'forecast' });
   }
   return out;
 }
@@ -1349,7 +1387,7 @@ function renderPrices(mode) {
   $$('#dayTabs button').forEach(b => b.classList.toggle('on', Number(b.dataset.d) === priceDay));
   const list = (d.prices || []).filter(p => p.price != null).map(p => ({ h: p.hour, v: p.price + add }));
   const cls = classer(list.map(p => p.v));
-  const hNow = new Date().getHours();
+  const hNow = dkParts().h;
   const isToday = priceDay === 0;
   const nowP = isToday ? list.find(p => p.h === hNow) : null;
   const sel = selectedHour != null ? list.find(p => p.h === selectedHour) : null;
@@ -1605,6 +1643,7 @@ if (incoming) {
   history.replaceState(null, '', location.pathname + '#bil');
   setTimeout(() => toast('Appen er sat op på denne telefon', 'ok', 3500), 300);
 }
+if (tzDiff) $$('[data-tznote]').forEach(e => e.style.display = '');
 renderDepart();
 renderStatus();
 if (data) renderData();
