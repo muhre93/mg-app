@@ -772,6 +772,12 @@ async function tick(env, { manual = false } = {}) {
         await addCarEnergy(env, prev.at, now, delta);
       }
     }
+    // Ladeeffekt hvert kvarter (kW), så forløbet kan vises som kurve
+    if (db.session && es.connected && es.powerKw != null) {
+      const sm = (db.session.kw ||= []);
+      sm.push([now, Math.round(es.powerKw * 100) / 100]);
+      if (sm.length > 300) sm.splice(0, sm.length - 300);
+    }
     // Bil koblet til: lav en plan
     const justConnected = es.connected && (!prev || !prev.connected);
     if (justConnected) {
@@ -832,7 +838,7 @@ async function closeSession(env, db, status, plan, hours) {
     start: parts[0]?.t && parts[0].t > s.start ? parts[0].t : s.start, end: s.last || Date.now(),
     kwh: Math.round(s.kwh * 100) / 100, cost: Math.round(s.cost * 100) / 100,
     avg: priced > 0 ? Math.round((s.cost / priced) * 100) / 100 : null,
-    socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null, hours: plan?.hours || null, parts,
+    socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null, hours: plan?.hours || null, parts, kw: s.kw || [],
   });
   db.sessions = db.sessions.slice(0, 120);
   const mk = localParts(s.start).date.slice(0, 7);
