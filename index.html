@@ -189,6 +189,7 @@ body.locked{overflow:hidden}
 .empty i{font-size:34px;color:var(--accent-2);display:block;margin-bottom:8px}
 .list{display:flex;flex-direction:column;gap:8px}
 .li{display:grid;grid-template-columns:40px 1fr auto;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}
+button.li{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer} button.li:active{transform:scale(.985)}
 .li .ic{width:40px;height:40px;border-radius:12px;background:var(--accent-bg);color:var(--accent-2);display:grid;place-items:center;font-size:20px}
 .li .t{font-size:15px}
 .li .s{font-size:12px;color:var(--muted)}
@@ -582,6 +583,23 @@ body{padding-bottom:calc(100px + var(--safe-b))}
   <div class="foot">Turene regnes ud fra bilens kilometertal og batteri, som Workeren noterer hvert kvarter. Korte ture tæt på hinanden kan blive slået sammen. Forbruget er et skøn ud fra batteriprocenten.</div>
 </div></div>
 
+<!-- Opladning -->
+<div class="sheet-bg" id="sheet-sess"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2 id="ssTitle">Opladning</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="sub" id="ssSub"></div>
+  <div class="grid3" style="margin-top:12px">
+    <div class="stat"><div class="lbl">kWh</div><div class="n" id="ssKwh">–</div></div>
+    <div class="stat"><div class="lbl">Kroner</div><div class="n" id="ssKr">–</div></div>
+    <div class="stat"><div class="lbl">Snit kr/kWh</div><div class="n" id="ssAvg">–</div></div>
+  </div>
+  <div class="section-t">Forløb time for time <span class="pill" data-tznote style="margin-left:6px">dansk tid</span></div>
+  <div class="bars" id="ssBars" style="height:110px"></div>
+  <div class="legend" id="ssLegend" style="margin-top:8px"><span><i class="g"></i>Billig</span><span><i class="y"></i>Middel</span><span><i class="r"></i>Dyr</span></div>
+  <div class="list" id="ssList" style="margin-top:12px"></div>
+  <div class="foot" id="ssFoot">Energien måles af Easee-laderen hvert kvarter og prissættes med timeprisen inkl. afgifter, nettarif og dit tillæg.</div>
+</div></div>
+
 <!-- Planlagt tid -->
 <div class="sheet-bg" id="sheet-sched"><div class="sheet">
   <div class="grab"></div>
@@ -727,6 +745,30 @@ function openSheet(name) {
   if (name === 'car') renderCar();
   if (name === 'trips') renderTrips();
   el.classList.add('open');
+  document.body.classList.add('locked');
+}
+function openSession(se) {
+  if (!se) return;
+  const parts = (se.parts || []).filter(p => p.kwh > 0.005);
+  $('#ssTitle').textContent = se.live ? 'Opladning i gang' : 'Opladning ' + dayName(se.start).toLowerCase();
+  $('#ssSub').textContent = `${hhmm(se.start)}–${se.live ? 'nu' : hhmm(se.end)}` + (se.socStart != null && se.socEnd != null ? ` · batteri ${Math.round(se.socStart)} → ${Math.round(se.socEnd)} %` : '') + (se.mode === 'smart' && se.hours ? ` · smart ${se.hours} t` : se.mode === 'now' ? ' · lad nu' : '');
+  $('#ssKwh').textContent = fmt(se.kwh, 1); $('#ssKr').textContent = fmt(se.cost, 0);
+  const avg = se.avg || (se.kwh ? se.cost / se.kwh : null); $('#ssAvg').textContent = avg ? kr(avg) : '–';
+  $('#ssBars').style.display = $('#ssLegend').style.display = parts.length ? '' : 'none';
+  if (parts.length) {
+    const unit = parts.map(p => p.kwh ? p.cost / p.kwh : 0);
+    const cls = classer(unit.filter(Boolean).length ? unit.filter(Boolean) : [0]);
+    const max = Math.max(...parts.map(p => p.kwh), 0.1);
+    $('#ssBars').innerHTML = parts.map((p, i) => `<div class="b ${unit[i] ? cls(unit[i]) : 'y'}" style="--i:${i};height:${Math.max(4, p.kwh / max * 100)}%" title="${hhmm(p.t)}"></div>`).join('');
+    $('#ssList').innerHTML = parts.map((p, i) => `<div class="li" style="--i:${i}">
+      <div class="ic"><i class="ti ti-clock"></i></div>
+      <div><div class="t">${hhmm(p.t)}–${hhmm(p.t + 3600e3)}</div><div class="s"><span class="${unit[i] ? 't' + cls(unit[i]) : ''}">${unit[i] ? kr(unit[i]) + ' kr/kWh' : 'pris mangler'}</span></div></div>
+      <div class="rv">${kr(p.cost)} kr<small>${fmt(p.kwh, 1)} kWh</small></div></div>`).join('');
+  } else {
+    $('#ssBars').innerHTML = '';
+    $('#ssList').innerHTML = '<div class="card empty"><i class="ti ti-clock-off"></i>Forløbet time for time blev ikke gemt for denne opladning.</div>';
+  }
+  $('#sheet-sess').classList.add('open');
   document.body.classList.add('locked');
 }
 function closeSheets() { $$('.sheet-bg.open').forEach(s => s.classList.remove('open')); document.body.classList.remove('locked'); }
@@ -1305,12 +1347,16 @@ function renderStats() {
   const max = Math.max(1, ...last6.map(k => months[k].cost));
   $('#mbars').innerHTML = last6.length ? last6.map(k => `<div class="m"><span style="height:${Math.max(4, months[k].cost / max * 70)}px"></span>${new Date(k + '-15').toLocaleDateString('da-DK', { month: 'short' }).replace('.', '')}</div>`).join('')
     : '<div class="sub" style="align-self:center;width:100%;text-align:center">Statistikken fyldes op, når du lader med Easee.</div>';
-  const ss = data?.sessions || [];
-  $('#sessions').innerHTML = ss.length ? ss.slice(0, 12).map((s, i) => `<div class="li" style="--i:${i}">
-      <div class="ic"><i class="ti ti-plug-connected"></i></div>
-      <div><div class="t">${dayName(s.start)}</div><div class="s">${hhmm(s.start)}–${hhmm(s.end)}${s.socStart != null && s.socEnd != null ? ` · ${Math.round(s.socStart)}→${Math.round(s.socEnd)} %` : ''}</div></div>
-      <div class="rv">${kr(s.cost)} kr<small>${fmt(s.kwh, 1)} kWh${s.avg ? ' · ' + kr(s.avg) : ''}</small></div></div>`).join('')
+  const ss = (data?.sessions || []).slice(0, 12);
+  const cur = data?.session && data.session.kwh > 0.05 ? { ...data.session, end: data.session.last || Date.now(), live: true } : null;
+  const all = cur ? [cur, ...ss] : ss;
+  window.__sessions = all;
+  $('#sessions').innerHTML = all.length ? all.map((s, i) => `<button class="li" style="--i:${i}" data-sess="${i}">
+      <div class="ic"><i class="ti ti-${s.live ? 'bolt' : 'plug-connected'}"></i></div>
+      <div><div class="t">${s.live ? 'I gang · ' : ''}${dayName(s.start)}</div><div class="s">${hhmm(s.start)}–${s.live ? 'nu' : hhmm(s.end)}${s.socStart != null && s.socEnd != null ? ` · ${Math.round(s.socStart)}→${Math.round(s.socEnd)} %` : ''}</div></div>
+      <div class="rv">${kr(s.cost)} kr<small>${fmt(s.kwh, 1)} kWh${s.avg ? ' · ' + kr(s.avg) : s.live && s.kwh ? ' · ' + kr(s.cost / s.kwh) : ''}</small></div></button>`).join('')
     : `<div class="card empty"><i class="ti ti-chart-histogram"></i>Ingen opladninger registreret endnu.</div>`;
+  $$('#sessions [data-sess]').forEach(b => b.addEventListener('click', () => { vibe(8); openSession(window.__sessions[Number(b.dataset.sess)]); }));
   $('#sessions').classList.add('stagger');
 }
 

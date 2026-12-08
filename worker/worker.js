@@ -757,6 +757,13 @@ async function tick(env, { manual = false } = {}) {
         if (price != null) db.session.cost += delta * price;
         else db.session.unpriced += delta;
         db.session.last = now;
+        // time for time (dansk tid), så forløbet kan vises bagefter
+        const lp = localParts(mid), hk = localToUtc(lp.y, lp.m, lp.d, lp.h);
+        const parts = (db.session.parts ||= []);
+        let part = parts.find((x) => x.t === hk);
+        if (!part) parts.push((part = { t: hk, kwh: 0, cost: 0 }));
+        part.kwh = Math.round((part.kwh + delta) * 1000) / 1000;
+        if (price != null) part.cost = Math.round((part.cost + delta * price) * 1000) / 1000;
         const mk = localParts(mid).date.slice(0, 7);
         const mon = (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 });
         mon.kwh += delta;
@@ -778,19 +785,14 @@ async function tick(env, { manual = false } = {}) {
       if (justConnected || age > 55 * 60e3) plan = await recomputePlan(env, plan, settings, db, status);
       if (es.opMode === 4 || (status?.soc != null && plan.target && status.soc >= plan.target)) plan.done = true;
     }
-    // Bil koblet fra: afslut opladning
-    if (!es.connected && prev?.connected) {
-      if (db.session && db.session.kwh > 0.05) {
-        const s = db.session;
-        db.sessions.unshift({
-          start: s.start, end: s.last || now, kwh: Math.round(s.kwh * 100) / 100, cost: Math.round(s.cost * 100) / 100,
-          avg: s.kwh - s.unpriced > 0 ? Math.round((s.cost / (s.kwh - s.unpriced)) * 100) / 100 : null,
-          socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null,
-        });
-        db.sessions = db.sessions.slice(0, 120);
-        const mk = localParts(s.start).date.slice(0, 7);
-        (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 }).sessions += 1;
-      }
+    // Opladning færdig (bilen fuld, eller ingen strøm i lang tid) eller bil koblet fra: gem opladningen
+    const unplugged = !es.connected && prev?.connected;
+    if (db.session) {
+      const idle = now - (db.session.last || now);
+      const finished = es.opMode === 4 || (plan?.done && idle > 20 * 60e3) || idle > 8 * 3600e3;
+      if (unplugged || (es.opMode !== 3 && finished)) await closeSession(env, db, status, plan, hours);
+    }
+    if (unplugged) {
       db.session = null;
       plan = null;
     }
@@ -813,6 +815,51 @@ async function tick(env, { manual = false } = {}) {
 // =====================================================================
 // Bilens energi pr. time (fra Easee), gemt pr. dag: carh:YYYY-MM-DD -> [24 kWh]
 // =====================================================================
+// Gem den igangværende opladning i historikken (med forløbet time for time)
+async function closeSession(env, db, status, plan, hours) {
+  const s = db.session;
+  db.session = null;
+  if (!s || !(s.kwh > 0.2)) return;
+  let parts = (s.parts || []).filter((p) => p.kwh > 0.005);
+  if (!parts.length) parts = await partsFromCarh(env, s.start, s.last || Date.now(), hours);
+  // kroner pr. time skal summe til opladningens pris
+  const pc = parts.reduce((a, p) => a + (p.cost || 0), 0);
+  if (pc > 0 && s.cost > 0) parts.forEach((p) => (p.cost = (p.cost || 0) * (s.cost / pc)));
+  else if (s.cost > 0) parts.forEach((p) => (p.cost = (p.kwh / s.kwh) * s.cost));
+  parts = parts.map((p) => ({ t: p.t, kwh: Math.round(p.kwh * 100) / 100, cost: Math.round(p.cost * 100) / 100 }));
+  const priced = s.kwh - (s.unpriced || 0);
+  db.sessions.unshift({
+    start: parts[0]?.t && parts[0].t > s.start ? parts[0].t : s.start, end: s.last || Date.now(),
+    kwh: Math.round(s.kwh * 100) / 100, cost: Math.round(s.cost * 100) / 100,
+    avg: priced > 0 ? Math.round((s.cost / priced) * 100) / 100 : null,
+    socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null, hours: plan?.hours || null, parts,
+  });
+  db.sessions = db.sessions.slice(0, 120);
+  const mk = localParts(s.start).date.slice(0, 7);
+  (db.months[mk] ||= { kwh: 0, cost: 0, sessions: 0 }).sessions += 1;
+}
+
+// Ældre opladninger uden forløb: brug bilens timeforbrug fra carh:-nøglerne
+async function partsFromCarh(env, from, to, hours) {
+  const out = [];
+  if (!env.DATA) return out;
+  const days = new Set();
+  for (let t = from; t <= to + 3600e3; t += 3600e3) days.add(localParts(t).date);
+  for (const date of days) {
+    const arr = await kvGet(env, "carh:" + date, null);
+    if (!arr) continue;
+    const [y, m, d] = date.split("-").map(Number);
+    arr.forEach((kwh, h) => {
+      const t = localToUtc(y, m, d, h);
+      if (kwh > 0.005 && t + 3600e3 > from && t <= to) {
+        const pr = priceAt(hours || [], t + 1800e3);
+        out.push({ t, kwh, cost: pr != null ? kwh * pr : 0 });
+      }
+    });
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
 async function addCarEnergy(env, fromMs, toMs, kwh) {
   if (!env.DATA || !(kwh > 0) || toMs <= fromMs) return;
   const perMs = kwh / (toMs - fromMs);
