@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0B4673">
+<meta name="theme-color" content="#060A18">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="MG">
@@ -326,6 +326,89 @@ body{padding-bottom:calc(100px + var(--safe-b))}
 @keyframes flow{to{background-position:-200% 0}}
 .tg{color:var(--green)} .ty{color:var(--yellow)} .tr{color:var(--red)}
 
+
+/* ================= Nordlys (tema C) ================= */
+@property --ga{syntax:'<angle>';inherits:false;initial-value:0deg}
+:root{
+  --bg:#060A18; --text:#F4F7FF; --muted:rgba(226,232,255,.78); --dim:rgba(200,210,245,.58);
+  --card:rgba(255,255,255,.055); --card2:rgba(255,255,255,.09); --line:rgba(255,255,255,.12);
+  --btn:rgba(255,255,255,.07); --btn-line:rgba(255,255,255,.16);
+  --on-bg:rgba(56,220,255,.16); --on-line:#38DCFF;
+  --cy:#38DCFF; --vi:#A070FF; --cy-soft:#9BEFFF;
+  --accent:#38DCFF; --accent-2:#9BEFFF; --pearl:#FFFFFF; --accent-bg:rgba(56,220,255,.14); --accent-line:rgba(56,220,255,.55);
+  --ink:#0A0E22;
+  --ok:#4CF2B0; --warn:#FFC85A; --bad:#FF7E9A; --green:#4CF2B0; --yellow:#FFC85A; --red:#FF7E9A;
+  --sheen:linear-gradient(100deg,#38DCFF 0%,#6FA8FF 50%,#A070FF 100%);
+  --aurora:linear-gradient(90deg,#38DCFF,#A070FF);
+}
+html{background:#060A18}
+body{background:transparent}
+body::before,body::after{content:"";position:fixed;pointer-events:none;z-index:-1;border-radius:50%;clip-path:none;opacity:1;will-change:transform}
+body::before{width:120vw;height:120vw;max-width:760px;max-height:760px;top:-38vw;left:-30vw;background:radial-gradient(circle,rgba(56,220,255,.42),rgba(56,200,255,.14) 42%,transparent 68%);animation:aur1 18s ease-in-out infinite}
+body::after{width:130vw;height:130vw;max-width:820px;max-height:820px;bottom:-25vw;right:-45vw;background:radial-gradient(circle,rgba(160,112,255,.42),rgba(120,80,255,.14) 42%,transparent 68%);animation:aur2 22s ease-in-out infinite}
+@keyframes aur1{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(18vw,10vh) scale(1.12)}}
+@keyframes aur2{0%,100%{transform:translate(0,0) scale(1)}50%{transform:translate(-16vw,-12vh) scale(1.1)}}
+.card,.tile,.li,.day,.stat,.part,.tempchip,.heat{background:var(--card);border-color:var(--line)}
+.card,.tile,.heat,.hero{-webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%)}
+.tile.warn,.banner{border-color:rgba(255,200,90,.6)}
+.btn,.iconbtn,.chip{background:var(--btn);border-color:var(--btn-line);color:#fff}
+.btn.on,.chip.on{background:var(--on-bg);border-color:var(--cy);color:var(--cy-soft);box-shadow:0 0 14px rgba(56,220,255,.25)}
+.btn.on i{color:var(--cy-soft)}
+.btn.primary{background:var(--sheen);background-size:200% 100%;color:var(--ink);border-color:transparent;box-shadow:0 8px 28px rgba(90,120,255,.35);animation:sheen 6s ease-in-out infinite}
+.btn.primary i{color:var(--ink)}
+.btn.primary::after{background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%)}
+@keyframes sheen{0%,100%{background-position:0% 0}50%{background-position:100% 0}}
+.btn.stop{background:rgba(255,80,120,.2);border-color:rgba(255,126,154,.8);color:#FFD5DF;box-shadow:0 0 18px rgba(255,80,120,.3)}
+.btn.stop i{color:#FFD5DF}
+.heat.on{background:rgba(56,220,255,.08);border-color:transparent}
+.heat.on .hd{color:var(--cy-soft)}
+.heat .st{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+.pill{background:rgba(255,255,255,.07);color:var(--muted);border-color:rgba(255,255,255,.16)}
+.sw{background:rgba(255,255,255,.18)}
+.toggle.on .sw{background:var(--aurora)}
+.toggle.on .sw::after{background:#fff}
+.toggle{border-bottom-color:rgba(255,255,255,.08)}
+.banner{background:rgba(255,200,90,.1)}
+.field input,.field select{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.18)}
+.field select option{color:#0A0E22}
+.setupbox{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.2)}
+.sheet{background:rgba(12,16,36,.86);border-color:rgba(255,255,255,.14)}
+.toast{background:rgba(16,20,44,.9);color:#fff;border-color:rgba(56,220,255,.45);box-shadow:0 0 24px rgba(56,220,255,.25)}
+.toast.ok i{color:var(--ok)} .toast.bad i{color:var(--bad)} .toast.busy i{color:var(--cy)}
+nav.dock{background:rgba(14,18,40,.62);border-color:rgba(255,255,255,.14);box-shadow:0 10px 34px rgba(0,0,0,.45)}
+nav.dock button{color:rgba(220,228,255,.62)}
+nav.dock button.active{color:var(--cy-soft)}
+nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,120,255,.45),inset 0 0 0 1px rgba(155,239,255,.35)}
+.hr.now{background:rgba(56,220,255,.1);border-color:rgba(56,220,255,.5)}
+.plan .p{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16)}
+.plan .p.now{border-color:var(--cy);box-shadow:0 0 0 1px var(--cy) inset,0 0 14px rgba(56,220,255,.3)}
+.mbars .m span,.ovbars .b .car,.carbar span{background:var(--aurora)}
+.li .ic{background:rgba(56,220,255,.12);color:var(--cy-soft)}
+.bars .b.now,.bars .b.sel,.ovbars .b.sel{outline-color:var(--cy-soft)}
+.foot a{color:var(--cy-soft)}
+.dot.live{background:var(--cy)}
+/* helten: batteri-kort i glas */
+.hero{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:22px 16px 20px;margin-bottom:14px}
+.hero .pct{text-shadow:0 0 34px rgba(56,220,255,.35)}
+.hero .bar{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
+.hero .bar span{background:var(--aurora)}
+.hero.charging .bar span{background:linear-gradient(90deg,#38DCFF,#A070FF,#38DCFF);background-size:200% 100%}
+.hero .chg{color:var(--cy-soft)}
+/* bevægelig lysende kant */
+.glow{position:relative;isolation:isolate}
+.glow::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:2;
+  background:conic-gradient(from var(--ga),transparent 0 52%,rgba(56,220,255,.9) 68%,#C4F6FF 74%,rgba(160,112,255,.95) 82%,transparent 94%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:gspin 6s linear infinite}
+.glow.fast::before{animation-duration:2.6s}
+.heat.on,#easeeCard.live{position:relative;isolation:isolate}
+.heat.on::before,#easeeCard.live::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;pointer-events:none;z-index:2;
+  background:conic-gradient(from var(--ga),transparent 0 50%,rgba(56,220,255,.95) 68%,#C4F6FF 74%,rgba(160,112,255,.95) 82%,transparent 94%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);
+  animation:gspin 3s linear infinite}
+#easeeCard.live{border-color:transparent;box-shadow:0 0 26px rgba(56,220,255,.18)}
+@keyframes gspin{to{--ga:360deg}}
+
 /* Overblik */
 .ovbars{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:12px;position:relative}
 .ovbars .b{flex:1;border-radius:4px 4px 1px 1px;min-height:2px;position:relative;transform-origin:bottom;animation:grow .6s var(--ease) both;animation-delay:calc(var(--i)*8ms);opacity:.92}
@@ -357,7 +440,7 @@ body{padding-bottom:calc(100px + var(--safe-b))}
 
   <!-- ============ BIL ============ -->
   <section class="view active" id="view-bil">
-    <div class="hero" id="ring">
+    <div class="hero glow" id="ring">
       <div class="pct" id="soc"><span class="sk">00</span><small>%</small></div>
       <div class="km"><span id="range">– km</span><span class="chg"> · <i class="ti ti-bolt"></i> lader</span></div>
       <div class="bar"><span></span></div>
@@ -1178,6 +1261,7 @@ function renderStatus() {
   const ring = $('#ring');
   requestAnimationFrame(() => ring.style.setProperty('--p', s.soc ?? 0));
   ring.classList.toggle('charging', !!s.charging);
+  ring.classList.toggle('fast', !!s.charging);
   if (s.soc != null) countTo($('#soc'), Math.round(s.soc), 0, '<small>%</small>');
   $('#range').textContent = (s.rangeKm != null ? fmt(s.rangeKm) : '–') + ' km';
   $('#vLock').textContent = s.locked == null ? '–' : s.locked ? 'Låst' : 'Ulåst';
@@ -1291,11 +1375,12 @@ function renderData() {
   // Easee
   const es = data?.easee, f = data?.features || {};
   if (!f.easee) {
-    $('#easeeState').textContent = 'Ikke forbundet';
+    $('#easeeCard').classList.remove('live');     $('#easeeState').textContent = 'Ikke forbundet';
     $('#easeeName').textContent = 'Easee-lader';
     ['#easeePower', '#easeeKwh', '#easeeCost'].forEach(s => $(s).textContent = '–');
   } else if (es) {
     $('#easeeName').textContent = es.name || 'Easee-lader';
+    $('#easeeCard').classList.toggle('live', es.opMode === 3);
     $('#easeeState').innerHTML = `${es.opMode === 3 ? '<span class="tg"><i class="ti ti-bolt"></i></span> ' : ''}${esc(es.opText[0].toUpperCase() + es.opText.slice(1))}`;
     $('#easeePower').textContent = es.powerKw != null ? fmt(es.powerKw, 1) + ' kW' : '–';
     $('#easeeKwh').textContent = data.session ? fmt(data.session.kwh, 1) + ' kWh' : es.connected ? fmt(es.sessionKwh, 1) + ' kWh' : '–';
