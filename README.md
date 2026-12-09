@@ -25,7 +25,8 @@ MG kan ændre deres API, og så kan dele holde op med at virke.
 
 Hvert kvarter læser Workeren bilens seneste status fra MG's servere (vækker ikke bilen),
 fører turlog, starter planlagt opvarmning, måler Easee-energien og pauser/starter
-laderen efter den billigste plan.
+laderen efter den billigste plan. Den henter også selv husets forbrug fra Eloverblik
+(højst hver 3. time, indtil gårsdagen er komplet), så Overblik har data uden at appen åbnes.
 
 ### 2. App (GitHub Pages)
 Repo → **Settings → Pages** → Source: *Deploy from a branch* → `main` / `(root)`.

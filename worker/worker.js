@@ -5,7 +5,7 @@
 // Uofficielt – MG kan ændre deres API.
 //
 // Opsætning i Cloudflare:
-//   Secrets:  MG_USER, MG_PASS, ACCESS_KEY, EASEE_USER, EASEE_PASS
+//   Secrets:  MG_USER, MG_PASS, ACCESS_KEY, EASEE_USER, EASEE_PASS, ELOVERBLIK_TOKEN (+ valgfri ELOVERBLIK_MP)
 //   KV:       binding "DATA" -> namespace MG_DATA
 //   Cron:     */15 * * * *
 //
@@ -1037,6 +1037,28 @@ async function latestUsageDate(env) {
 }
 
 // =====================================================================
+// Eloverblik: hent husets forbrug automatisk (så overblikkene har data, uden at appen åbnes)
+// Kører fra cron: højst hver 3. time, indtil gårsdagen er komplet. Henter de sidste 10 dage.
+// =====================================================================
+async function syncEloverblik(env) {
+  if (!env.ELOVERBLIK_TOKEN || !env.DATA) return;
+  const now = Date.now();
+  const today = localParts(now).date;
+  const yesterday = addDays(today, -1);
+  const y = await kvGet(env, "elo:" + yesterday, null);
+  if (y && y.final) return;
+  const last = await kvGet(env, "elo:lastSync", null);
+  if (last && now - last.at < 3 * 3600e3) return;
+  try {
+    await eloHours(env, addDays(today, -10), yesterday);
+    const y2 = await kvGet(env, "elo:" + yesterday, null);
+    await kvPut(env, "elo:lastSync", { at: now, ok: true, yesterdayFinal: Boolean(y2 && y2.final) });
+  } catch (e) {
+    await kvPut(env, "elo:lastSync", { at: now, ok: false, error: String(e.message || e) });
+  }
+}
+
+// =====================================================================
 // HTTP
 // =====================================================================
 const CORS = {
@@ -1224,5 +1246,6 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.DATA || !env.MG_USER) return;
     ctx.waitUntil(tick(env).catch((e) => console.log("tick fejl:", e.message)));
+    ctx.waitUntil(syncEloverblik(env).catch((e) => console.log("eloverblik fejl:", e.message)));
   },
 };
