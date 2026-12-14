@@ -21,7 +21,7 @@ MG kan ændre deres API, og så kan dele holde op med at virke.
    - `ELOVERBLIK_TOKEN` – token fra eloverblik.dk (Min profil → Datadeling) til fanen Overblik
    - `ELOVERBLIK_MP` – valgfri: målepunkt-ID (18 cifre), hvis kontoen har flere målere
 4. **Lager:** Storage & databases → Workers KV → opret `MG_DATA`. Workeren → Settings → Bindings → KV namespace, variabelnavn `DATA`.
-5. **Kvarter-trigger:** Workeren → Settings → Trigger Events → Cron `*/15 * * * *`.
+5. **Minut-trigger:** Workeren → Settings → Trigger Events → Cron `* * * * *` (fuld kørsel hvert kvarter, ellers kun et hurtigt kig på laderen).
 
 Hvert kvarter læser Workeren bilens seneste status fra MG's servere (vækker ikke bilen),
 fører turlog, starter planlagt opvarmning, måler Easee-energien og pauser/starter
