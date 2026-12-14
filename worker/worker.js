@@ -501,6 +501,26 @@ function buildPlan({ now, deadline, needKwh, kw, hours }) {
     needH -= use;
   }
   picks.sort((a, b) => a.start - b.start);
+  // Ét samlet stræk i stedet for flere små, hvis det højst koster 5 øre/kWh mere i snit
+  if (picks.length > 1 && needH <= 0.001) {
+    const qs = [];
+    for (const h of usable) for (let t = h.start; t + QUARTER <= h.end + 1; t += QUARTER) qs.push({ t, price: h.price });
+    qs.sort((a, b) => a.t - b.t);
+    const n = Math.round(picks.reduce((a, p) => a + (p.end - p.start), 0) / QUARTER);
+    const greedy = picks.reduce((a, p) => a + ((p.end - p.start) / 3600e3) * p.price, 0);
+    let best = null;
+    for (let i = 0; i + n <= qs.length; i++) {
+      if (qs[i + n - 1].t - qs[i].t !== (n - 1) * QUARTER) continue; // skal være sammenhængende
+      let c = 0;
+      for (let j = i; j < i + n; j++) c += qs[j].price / 4;
+      if (!best || c < best.c - 1e-9) best = { i, c };
+    }
+    const kwhTot = (n / 4) * kw;
+    if (best && best.c - greedy <= (0.05 * kwhTot) / kw + 1e-9) {
+      picks.length = 0;
+      for (let j = best.i; j < best.i + n; j++) picks.push({ start: qs[j].t, end: qs[j].t + QUARTER, price: qs[j].price });
+    }
+  }
   const slots = [];
   for (const p of picks) {
     const last = slots[slots.length - 1];
