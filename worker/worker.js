@@ -661,6 +661,37 @@ async function steerCharger(env, db, plan, es) {
   return null;
 }
 
+// Minut-tjek: læser kun laderen. Er stikket lige sat i, eller lader den uden for planen, køres en fuld tick med det samme.
+async function quickCheck(env) {
+  if (!env.EASEE_USER) return;
+  const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  const tokenBefore = JSON.stringify(db.easeeToken || null);
+  const es = await easeeState(env, db);
+  if (!es) return;
+  const prev = db.easee;
+  const justConnected = es.connected && (!prev || !prev.connected);
+  let offPlan = false;
+  if (!justConnected && es.opMode === 3) {
+    const plan = await kvGet(env, "plan", null);
+    const now = Date.now();
+    if (plan?.mode === "stop") offPlan = true;
+    else if (plan?.mode === "smart" && !plan.done && !plan.short && plan.slots?.length)
+      offPlan = !plan.slots.some((x) => now >= x.start - 60e3 && now < x.end);
+    // har vi lige selv sendt en kommando, så giv den tid
+    if (db.lastEaseeCmd && now - db.lastEaseeCmd.at < 4 * 60e3) offPlan = false;
+  }
+  if (justConnected || offPlan) {
+    await tick(env);
+    return;
+  }
+  if (JSON.stringify(db.easeeToken || null) !== tokenBefore) {
+    // gem kun et fornyet Easee-login (sparer KV-skrivninger)
+    const cur = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+    cur.easeeToken = db.easeeToken;
+    await kvPut(env, "db", cur);
+  }
+}
+
 // =====================================================================
 // Kvarterskørsel: planlagt klima, turlog, energi og smart opladning
 // =====================================================================
@@ -1245,7 +1276,13 @@ export default {
 
   async scheduled(event, env, ctx) {
     if (!env.DATA || !env.MG_USER) return;
-    ctx.waitUntil(tick(env).catch((e) => console.log("tick fejl:", e.message)));
-    ctx.waitUntil(syncEloverblik(env).catch((e) => console.log("eloverblik fejl:", e.message)));
+    const minute = new Date(event.scheduledTime || Date.now()).getUTCMinutes();
+    if (minute % 15 === 0) {
+      ctx.waitUntil(tick(env).catch((e) => console.log("tick fejl:", e.message)));
+      ctx.waitUntil(syncEloverblik(env).catch((e) => console.log("eloverblik fejl:", e.message)));
+    } else {
+      // Hvert minut: kig kun på laderen, så smart opladning griber ind lige når stikket sættes i
+      ctx.waitUntil(quickCheck(env).catch((e) => console.log("hurtigtjek fejl:", e.message)));
+    }
   },
 };
