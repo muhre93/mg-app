@@ -644,6 +644,15 @@ async function easeeCommand(env, db, cmd) {
   db.lastEaseeCmd = { cmd, at: Date.now() };
 }
 
+// Forbindelse til bilen: noter om bilen svarer på kommandoer, og om MG-login virker
+async function noteConn(env, patch) {
+  if (!env.DATA) return;
+  const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  db.conn = { ...(db.conn || {}), ...patch };
+  await kvPut(env, "db", db);
+}
+const isNoReply = (e) => e && (e.status === 504 || /svarede ikke|forbindelse/i.test(e.message || ""));
+
 // Lille log over laderens tilstand og kommandoer (3 døgn), så fejl kan findes bagefter
 function logCharge(db, e) {
   const now = Date.now();
@@ -682,6 +691,7 @@ async function steerCharger(env, db, plan, es) {
         return "mg_charge_start";
       } catch (e) {
         logCharge(db, { cmd: "mg_charge_start", error: e.message });
+        if (isNoReply(e)) db.conn = { ...(db.conn || {}), noReply: now, noReplyCmd: "start opladning" };
       }
     }
     // Har vi selv sat laderen på pause, skal den genoptages (resume) – Easee ignorerer "start" efter en pause.
@@ -815,9 +825,11 @@ async function tick(env, { manual = false } = {}) {
   try {
     status = await withSession(env, async () => summarize(await getCachedStatus()));
     if (status.trusted) db.lastGood = { ...status, savedAt: now };
+    if (db.conn?.loginError) db.conn = { ...db.conn, loginError: null };
     else report.mgUntrusted = true;
   } catch (e) {
     report.mgError = e.message;
+    if (e.status === 401) db.conn = { ...(db.conn || {}), loginError: now };
   }
   if (status && status.trusted && status.mileageKm != null) {
     const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
@@ -1215,6 +1227,7 @@ function publicData(db, plan, settings, env) {
     lastInterior: db.lastInterior || null,
     lastDepart: db.lastDepart || null,
     lastTick: db.lastTick || null,
+    conn: db.conn || null,
   };
 }
 
@@ -1257,7 +1270,14 @@ export default {
       if (route === "/api/command" && request.method === "POST") {
         const fn = COMMANDS[body.cmd];
         if (!fn) return json({ ok: false, error: `Ukendt kommando: ${body.cmd}` }, 400);
-        const result = await withSession(env, () => fn(body, {}));
+        let result;
+        try { result = await withSession(env, () => fn(body, {})); }
+        catch (e) {
+          if (isNoReply(e)) await noteConn(env, { noReply: Date.now(), noReplyCmd: body.cmd });
+          if (e.status === 401) await noteConn(env, { loginError: Date.now() });
+          throw e;
+        }
+        await noteConn(env, { okAt: Date.now() });
         if (result?.failureType) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${result.failureType})` }, 502);
         if (body.cmd === "charge_limit" && env.DATA) await kvPut(env, "limitOverride", { pct: Number(body.percent), at: Date.now() });
         return json({ ok: true, cmd: body.cmd });
@@ -1274,6 +1294,12 @@ export default {
           await kvPut(env, "db", db);
         }
         const failed = results.filter((r) => r.ok === false);
+        if (env.DATA) {
+          const nores = results.filter((r) => r.ok === null).length, okn = results.filter((r) => r.ok === true).length;
+          if (results.some((r) => /MG afviste login/.test(r.error || ""))) await noteConn(env, { loginError: Date.now() });
+          else if (okn) await noteConn(env, { okAt: Date.now() });
+          else if (nores) await noteConn(env, { noReply: Date.now(), noReplyCmd: "opvarmning" });
+        }
         return json({ ok: failed.length < results.length, results });
       }
 

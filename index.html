@@ -1457,6 +1457,7 @@ function renderTrips() {
 
 // ---------- render: data fra Workeren ----------
 function renderData() {
+  renderConn();
   if (currentView === 'overblik' && !usageRes) loadUsage();
   renderSchedules();
   renderInterior();
@@ -1562,6 +1563,22 @@ function showError(msg) {
   $('#banners').prepend(el);
 }
 function clearError() { $('#errBanner')?.remove(); }
+// Forbindelse til bilen: advar hvis bilen ikke svarer, eller MG-login fejler
+function renderConn() {
+  $('#connBanner')?.remove();
+  const c = data?.conn; if (!c) return;
+  const now = Date.now(); let msg = null, err = false;
+  if (c.loginError && now - c.loginError < 6 * 3600e3) { msg = 'MG afviser login. Er kodeordet til MG-kontoen ændret? Så skal det også rettes i Cloudflare (MG_PASS).'; err = true; }
+  else if (c.noReply && now - c.noReply < 3 * 3600e3 && !(c.okAt > c.noReply)) {
+    msg = `Bilen svarede ikke kl. ${hhmm(c.noReply)}${c.noReplyCmd ? ' (' + c.noReplyCmd + ')' : ''}. Den har sikkert ingen mobilforbindelse lige nu, fx i en kælder eller p-hus. Kommandoer når først frem, når den er online igen.`;
+  }
+  if (!msg) return;
+  const el = document.createElement('div');
+  el.className = 'banner' + (err ? ' err' : ''); el.id = 'connBanner';
+  el.innerHTML = `<i class="ti ti-${err ? 'lock-exclamation' : 'antenna-bars-off'}"></i><div></div>`;
+  el.querySelector('div').textContent = msg;
+  $('#banners').prepend(el);
+}
 function reminder() {
   const m = /^(\d{1,2})\s*[\/.-]\s*(\d{1,2})$/.exec(cfg.remind || '');
   if (!m) return;
