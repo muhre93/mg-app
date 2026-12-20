@@ -1098,6 +1098,17 @@ async function tick(env, { manual = false } = {}) {
       try { d.plan = await easee(env, db, "GET", `/api/chargers/${id}/basic_charge_plan`); } catch (e) { d.planErr = e.status || e.message; }
       try { d.state = await easee(env, db, "GET", `/api/chargers/${id}/state`); } catch (e) { d.stateErr = e.message; }
       db.easeeDiag = d;
+      // En planlagt opladning i selve Easee-laderen blokerer start/genoptag. Appen styrer selv tiderne, så fjern den.
+      if (d.plan?.isEnabled && plan && plan.mode !== "off") {
+        try {
+          await easee(env, db, "DELETE", `/api/chargers/${id}/basic_charge_plan`);
+          logCharge(db, { cmd: "easee_plan_removed", start: d.plan.chargeStartTime });
+          const t = d.plan.chargeStartTime ? new Date(d.plan.chargeStartTime).toLocaleTimeString("da-DK", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).replace(".", ":") : "";
+          await notify(env, db, settings, "stuck", `easeeplan:${d.plan.chargeStartTime || now}`, "Easee-planen blev fjernet",
+            `Easee-laderen havde sin egen planlagt opladning${t ? " kl. " + t : ""}, som forhindrede bilen i at lade. Den er fjernet, så appen styrer opladningen igen.`);
+          db.lastEaseeCmd = null; // prøv start/genoptag igen med det samme
+        } catch (e) { d.planDelErr = e.message; }
+      }
     }
     await chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore);
     db.easee = es;
