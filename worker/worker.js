@@ -674,7 +674,7 @@ async function steerCharger(env, db, plan, es) {
   if (want && es.opMode !== 3) {
     db.wantSince ||= now;
     // Laderen har prøvet i 20+ min uden at bilen tager strøm: bilen sover sikkert. Væk den og bed den selv starte.
-    if (now - db.wantSince > 20 * 60e3 && (!db.mgWakeAt || now - db.mgWakeAt > 40 * 60e3)) {
+    if (now - db.wantSince > 10 * 60e3 && (!db.mgWakeAt || now - db.mgWakeAt > 40 * 60e3)) {
       db.mgWakeAt = now;
       try {
         await withSession(env, () => COMMANDS.charge_start({}, { maxPolls: 4, delayMs: 2000 }));
@@ -743,6 +743,22 @@ async function quickCheck(env) {
   const prev = db.easee;
   const justConnected = es.connected && (!prev || !prev.connected);
   let offPlan = false;
+  // Skal den lade nu, men gør det ikke? Så tag affære med det samme i stedet for at vente på næste kvarter
+  if (!justConnected && es.connected && es.opMode !== 3 && es.opMode !== 4) {
+    const plan = await kvGet(env, "plan", null);
+    const now = Date.now();
+    let want = false;
+    if (plan?.mode === "now") want = true;
+    else if (plan?.mode === "smart" && !plan.done) {
+      if (plan.short && plan.needKwh > 0.3) want = true;
+      else if (plan.slots?.length) want = plan.slots.some((x) => now >= x.start - 60e3 && now < x.end);
+    }
+    if (want) {
+      const sinceCmd = db.lastEaseeCmd ? now - db.lastEaseeCmd.at : Infinity;
+      const wakeDue = db.wantSince && now - db.wantSince > 10 * 60e3 && (!db.mgWakeAt || now - db.mgWakeAt > 40 * 60e3);
+      if (!db.wantSince || wakeDue || sinceCmd > 5 * 60e3) return tick(env);
+    }
+  }
   if (!justConnected && es.opMode === 3) {
     const plan = await kvGet(env, "plan", null);
     const now = Date.now();
