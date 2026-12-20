@@ -1039,13 +1039,25 @@ async function tick(env, { manual = false } = {}) {
     db.easeeError = null;
     const hours = await getPrices(env, settings, db).catch(() => db.prices?.hours || []);
     const prev = db.easee;
-    // Energi siden sidste kvarter, prissat med kvarterets pris
+    // Effekt-log: laderens kW ved hvert tjek. Easee opdaterer energitælleren kun ca. én gang i timen,
+    // så energien fordeles bagefter efter, hvornår laderen faktisk trak strøm (ellers lander den en time for sent).
+    if (es.connected && es.powerKw != null) {
+      const kl = (db.kwLog ||= []);
+      kl.push([now, Math.round(es.powerKw * 100) / 100]);
+      while (kl.length && now - kl[0][0] > 12 * 3600e3) kl.shift();
+      if (kl.length > 120) kl.splice(0, kl.length - 120);
+    }
+    // Energi siden tælleren sidst ændrede sig, prissat time for time
     if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null) {
-      const delta = Math.max(0, es.lifetimeKwh - prev.lifetimeKwh);
-      if (delta > 0.01 && delta < 50) {
-        const mid = prev.at + (now - prev.at) / 2;
+      const deltaAll = Math.max(0, es.lifetimeKwh - prev.lifetimeKwh);
+      if (deltaAll > 0.01 && deltaAll < 50) {
+        const winStart = db.lifeAt && db.lifeAt < prev.at && now - db.lifeAt < 3 * 3600e3 ? db.lifeAt : prev.at;
+        db.lifeAt = now;
+        for (const seg of splitByPower(db.kwLog || [], winStart, now, deltaAll)) {
+        const delta = seg.kwh;
+        const mid = seg.from + (seg.to - seg.from) / 2;
         const price = priceAt(hours, mid);
-        if (!db.session) db.session = { start: prev.at, kwh: 0, cost: 0, socStart: status?.soc ?? null, unpriced: 0 };
+        if (!db.session) db.session = { start: seg.from, kwh: 0, cost: 0, socStart: status?.soc ?? null, unpriced: 0 };
         db.session.kwh += delta;
         if (price != null) db.session.cost += delta * price;
         else db.session.unpriced += delta;
@@ -1062,8 +1074,11 @@ async function tick(env, { manual = false } = {}) {
         mon.kwh += delta;
         if (price != null) mon.cost += delta * price;
         // fordel energien på timerne (dansk tid), så Overblik kan vise bilens andel
-        await addCarEnergy(env, prev.at, now, delta);
+        await addCarEnergy(env, seg.from, seg.to, delta);
+        }
       }
+    } else if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null && es.lifetimeKwh === prev.lifetimeKwh && !(es.powerKw > 0.3) && !(prev.powerKw > 0.3)) {
+      db.lifeAt = now; // intet trukket siden sidst: næste ændring hører til tiden herefter
     }
     // Ladeeffekt hvert kvarter (kW), så forløbet kan vises som kurve
     if (db.session && es.connected && es.powerKw != null) {
@@ -1185,6 +1200,23 @@ async function partsFromCarh(env, from, to, hours) {
     });
   }
   return out.sort((a, b) => a.t - b.t);
+}
+
+// Fordeler en energimængde over [from, to] efter laderens målte effekt (kW-log).
+// Returnerer stykker {from, to, kwh}. Uden brugbare målinger fordeles den jævnt.
+function splitByPower(kwLog, from, to, kwh) {
+  const pts = kwLog.filter(([t]) => t >= from - 20 * 60e3 && t <= to + 60e3).sort((a, b) => a[0] - b[0]);
+  const segs = [];
+  // effekten antages at gælde fra én måling til den næste
+  for (let i = 0; i < pts.length; i++) {
+    const a = Math.max(from, i === 0 ? from : pts[i][0]);
+    const b = Math.min(to, i + 1 < pts.length ? pts[i + 1][0] : to);
+    if (b > a) segs.push({ from: a, to: b, w: Math.max(0, pts[i][1]) * (b - a) });
+  }
+  if (pts.length && pts[0][0] > from) segs.unshift({ from, to: Math.min(to, pts[0][0]), w: Math.max(0, pts[0][1]) * (Math.min(to, pts[0][0]) - from) });
+  const total = segs.reduce((x, y) => x + y.w, 0);
+  if (!(total > 0)) return [{ from, to, kwh }];
+  return segs.filter((x) => x.w > 0).map((x) => ({ from: x.from, to: x.to, kwh: (kwh * x.w) / total }));
 }
 
 async function addCarEnergy(env, fromMs, toMs, kwh) {
