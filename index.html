@@ -767,6 +767,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
     <label class="chkrow"><input type="checkbox" data-push="plug"> Bilen ikke er sat i om aftenen</label>
     <label class="chkrow"><input type="checkbox" data-push="heat"> Planlagt opvarmning ikke starter</label>
     <label class="chkrow"><input type="checkbox" data-push="conn"> MG afviser login</label>
+    <label class="chkrow"><input type="checkbox" data-push="start"> Opladningen starter</label>
     <label class="chkrow"><input type="checkbox" data-push="done"> Opladningen er færdig</label>
   </div>
   <div class="grid2">
@@ -1600,7 +1601,10 @@ function renderConn() {
   const c = data?.conn; if (!c) return;
   const now = Date.now(); let msg = null, err = false;
   if (c.loginError && now - c.loginError < 6 * 3600e3) { msg = 'MG afviser login. Er kodeordet til MG-kontoen ændret? Så skal det også rettes i Cloudflare (MG_PASS).'; err = true; }
-  else if (c.noReply && now - c.noReply < 3 * 3600e3 && !(c.okAt > c.noReply)) {
+  // Bilen har meldt sig siden (ny status eller den lader): så er forbindelsen der igen
+  const backOnline = (status?.statusTime && status.statusTime > c.noReply) || data?.easee?.opMode === 3;
+  if (c.loginError && now - c.loginError < 6 * 3600e3) {}
+  else if (c.noReply && now - c.noReply < 3 * 3600e3 && !(c.okAt > c.noReply) && !backOnline) {
     msg = `Bilen svarede ikke kl. ${hhmm(c.noReply)}${c.noReplyCmd ? ' (' + c.noReplyCmd + ')' : ''}. Den har sikkert ingen mobilforbindelse lige nu, fx i en kælder eller p-hus. Kommandoer når først frem, når den er online igen.`;
   }
   if (!msg) return;
@@ -1853,7 +1857,7 @@ $('#saveSettings').addEventListener('click', async () => {
 });
 
 // ---------- Push-beskeder ----------
-const PUSH_DEFAULTS = { stuck: true, conn: true, heat: true, plug: true, plugTime: '21:00', plugBelow: 50, done: false };
+const PUSH_DEFAULTS = { stuck: true, conn: true, heat: true, plug: true, plugTime: '21:00', plugBelow: 50, start: true, done: true };
 function pushSettingsFromForm() {
   const o = {};
   $$('[data-push]').forEach((c) => { o[c.dataset.push] = c.checked; });

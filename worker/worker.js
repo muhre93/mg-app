@@ -433,7 +433,7 @@ const DEFAULT_SETTINGS = {
   homeLimit: 80,
   smart: { enabled: true, defaultHours: 12 },
   // Push-beskeder: hvad der skal give besked på telefonen
-  push: { stuck: true, conn: true, heat: true, plug: true, plugTime: "21:00", plugBelow: 50, done: false },
+  push: { stuck: true, conn: true, heat: true, plug: true, plugTime: "21:00", plugBelow: 50, start: true, done: true },
 };
 
 async function kvGet(env, key, fallback) {
@@ -760,6 +760,16 @@ async function notify(env, db, settings, type, key, title, body) {
 // Besked når opladningen ikke kommer i gang, laderen fejler, bilen ikke er sat i om aftenen, eller den er færdig
 async function chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore) {
   const now = Date.now();
+  const prev = db.easee;
+  // Bilen lader: så er der forbindelse, og den gamle "svarede ikke"-advarsel er forældet
+  if (es.opMode === 3 && db.conn?.noReply) db.conn = { ...db.conn, noReply: null };
+  if (es.opMode === 3 && prev && prev.opMode !== 3) {
+    const s = status?.soc ?? db.lastGood?.soc;
+    const until = plan?.mode === "smart" && plan.deadline ? ` Færdig senest kl. ${new Date(plan.deadline).toLocaleTimeString("da-DK", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).replace(".", ":")}.` : "";
+    // kun én besked pr. gang stikket er sat i (smart opladning kan pause og starte flere gange)
+    await notify(env, db, settings, "start", `start:${plan?.connectedAt || lp.date}`, "Opladning startet",
+      `Bilen lader med ${String(es.powerKw).replace(".", ",")} kW${s != null ? ` (${Math.round(s)} %)` : ""}.${until}`);
+  }
   const soc = status?.soc ?? db.lastGood?.soc ?? null;
   const socTxt = soc != null ? ` (${Math.round(soc)} %)` : "";
   if (es.connected && es.opMode !== 3 && db.wantSince && now - db.wantSince > 25 * 60e3) {
@@ -914,7 +924,8 @@ async function quickCheck(env) {
     // har vi lige selv sendt en kommando, så giv den tid
     if (db.lastEaseeCmd && now - db.lastEaseeCmd.at < 4 * 60e3) offPlan = false;
   }
-  if (justConnected || offPlan) {
+  const startedNow = es.opMode === 3 && prev && prev.opMode !== 3;
+  if (justConnected || offPlan || startedNow) {
     await tick(env);
     return;
   }
