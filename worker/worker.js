@@ -432,6 +432,8 @@ const DEFAULT_SETTINGS = {
   kw: 11,
   homeLimit: 80,
   smart: { enabled: true, defaultHours: 12 },
+  // Push-beskeder: hvad der skal give besked på telefonen
+  push: { stuck: true, conn: true, heat: true, plug: true, plugTime: "21:00", plugBelow: 50, done: false },
 };
 
 async function kvGet(env, key, fallback) {
@@ -447,7 +449,7 @@ async function kvPut(env, key, value) {
 }
 async function getSettings(env) {
   const s = await kvGet(env, "settings", {});
-  return { ...DEFAULT_SETTINGS, ...s, depart: { ...DEFAULT_SETTINGS.depart, ...(s.depart || {}) }, smart: { ...DEFAULT_SETTINGS.smart, ...(s.smart || {}) } };
+  return { ...DEFAULT_SETTINGS, ...s, depart: { ...DEFAULT_SETTINGS.depart, ...(s.depart || {}) }, smart: { ...DEFAULT_SETTINGS.smart, ...(s.smart || {}) }, push: { ...DEFAULT_SETTINGS.push, ...(s.push || {}) } };
 }
 function emptyDb() {
   return { last: null, trip: null, trips: [], session: null, sessions: [], months: {}, fired: {}, prices: null, easee: null, log: [] };
@@ -653,6 +655,138 @@ async function noteConn(env, patch) {
 }
 const isNoReply = (e) => e && (e.status === 504 || /svarede ikke|forbindelse/i.test(e.message || ""));
 
+// =====================================================================
+// Push-beskeder (Web Push med VAPID), sendt direkte fra Workeren
+// =====================================================================
+const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unb64u = (str) => {
+  let t = String(str).replace(/-/g, "+").replace(/_/g, "/");
+  while (t.length % 4) t += "=";
+  return Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
+};
+const concatBytes = (...arrs) => {
+  const out = new Uint8Array(arrs.reduce((n, a) => n + a.length, 0));
+  let i = 0;
+  for (const a of arrs) { out.set(a, i); i += a.length; }
+  return out;
+};
+
+// VAPID-nøgle laves første gang og gemmes i KV (den private del forlader aldrig Cloudflare)
+async function vapidKeys(env) {
+  let v = await kvGet(env, "vapid", null);
+  if (!v) {
+    const kp = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    v = { jwk: await crypto.subtle.exportKey("jwk", kp.privateKey), pub: b64u(await crypto.subtle.exportKey("raw", kp.publicKey)) };
+    await kvPut(env, "vapid", v);
+  }
+  return v;
+}
+
+async function vapidHeader(v, endpoint) {
+  const key = await crypto.subtle.importKey("jwk", v.jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64u(enc.encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const body = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: "https://muhre93.github.io/mg-app/" })));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(`${head}.${body}`));
+  return `vapid t=${head}.${body}.${b64u(sig)}, k=${v.pub}`;
+}
+
+const hkdf = async (salt, ikm, info, bytes) => {
+  const k = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  return new Uint8Array(await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt, info }, k, bytes * 8));
+};
+
+// Krypterer beskeden til én telefon (RFC 8291, aes128gcm)
+async function encryptPush(sub, payload) {
+  const uaPub = unb64u(sub.keys.p256dh);
+  const auth = unb64u(sub.keys.auth);
+  const local = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const asPub = new Uint8Array(await crypto.subtle.exportKey("raw", local.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPub, { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: "ECDH", public: uaKey }, local.privateKey, 256));
+  const ikm = await hkdf(auth, shared, concatBytes(enc.encode("WebPush: info\0"), uaPub, asPub), 32);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const cek = await hkdf(salt, ikm, enc.encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm, enc.encode("Content-Encoding: nonce\0"), 12);
+  const aes = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: nonce }, aes, concatBytes(enc.encode(payload), new Uint8Array([2]))));
+  const head = new Uint8Array(21);
+  head.set(salt, 0);
+  new DataView(head.buffer).setUint32(16, 4096);
+  head[20] = asPub.length;
+  return concatBytes(head, asPub, ct);
+}
+
+// Sender til alle tilmeldte telefoner (eller kun én). Fjerner telefoner der er afmeldt.
+async function sendPush(env, msg, onlyEndpoint) {
+  const subs = await kvGet(env, "push", []);
+  const targets = subs.filter((s) => !onlyEndpoint || s.endpoint === onlyEndpoint);
+  if (!targets.length) return [];
+  const v = await vapidKeys(env);
+  const payload = JSON.stringify(msg);
+  const gone = [];
+  const results = [];
+  for (const s of targets) {
+    try {
+      const r = await fetch(s.endpoint, {
+        method: "POST",
+        headers: { TTL: "43200", Urgency: "high", "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", Authorization: await vapidHeader(v, s.endpoint) },
+        body: await encryptPush(s, payload),
+      });
+      results.push({ name: s.name, status: r.status });
+      if (r.status === 404 || r.status === 410) gone.push(s.endpoint);
+    } catch (e) {
+      results.push({ name: s.name, error: e.message });
+    }
+  }
+  if (gone.length) await kvPut(env, "push", subs.filter((s) => !gone.includes(s.endpoint)));
+  return results;
+}
+
+// Én besked pr. hændelse (key), og kun hvis typen er slået til i indstillingerne
+async function notify(env, db, settings, type, key, title, body) {
+  if (!env.DATA || settings?.push?.[type] === false) return;
+  const sent = (db.pushed ||= {});
+  if (sent[key]) return;
+  sent[key] = Date.now();
+  for (const k of Object.keys(sent)) if (Date.now() - sent[k] > 7 * 86400e3) delete sent[k];
+  try {
+    const r = await sendPush(env, { title, body, tag: type, url: "./" });
+    logCharge(db, { push: key, n: r.length });
+  } catch (e) {
+    console.log("push fejl:", e.message);
+  }
+}
+
+// Besked når opladningen ikke kommer i gang, laderen fejler, bilen ikke er sat i om aftenen, eller den er færdig
+async function chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore) {
+  const now = Date.now();
+  const soc = status?.soc ?? db.lastGood?.soc ?? null;
+  const socTxt = soc != null ? ` (${Math.round(soc)} %)` : "";
+  if (es.connected && es.opMode !== 3 && db.wantSince && now - db.wantSince > 25 * 60e3) {
+    const offline = db.conn?.noReply && db.conn.noReply > db.wantSince;
+    await notify(env, db, settings, "stuck", `stuck:${db.wantSince}`, "Bilen lader ikke",
+      `Laderen er klar, men bilen tager ikke strøm${socTxt}.` + (offline ? " Bilen svarer heller ikke MG, så den har måske ingen forbindelse." : "") +
+      " Gør dette: tryk \u201dStart opladning\u201d i MG-appen. Virker det ikke, så tag kablet ud af bilen og sæt det i igen.");
+  }
+  if (es.opMode === 5)
+    await notify(env, db, settings, "stuck", `easeefejl:${lp.date}`, "Laderen melder fejl",
+      "Easee-laderen står i fejl. Tag kablet ud og sæt det i igen. Hjælper det ikke, så genstart laderen i Easee-appen.");
+  const p = settings.push || {};
+  if (p.plug && p.plugTime && !es.connected && soc != null && soc < (Number(p.plugBelow) || 50)) {
+    const [hh, mm] = p.plugTime.split(":").map(Number);
+    const at = localToUtc(lp.y, lp.m, lp.d, hh, mm);
+    if (now >= at && now - at < 60 * 60e3)
+      await notify(env, db, settings, "plug", `plug:${lp.date}`, "Husk at sætte bilen til opladning",
+        `Batteriet er på ${Math.round(soc)} %. Sæt kablet i, så lader den i de billigste timer i nat.`);
+  }
+  const s0 = db.sessions[0];
+  if (s0 && s0.start !== sessBefore && s0.type !== "ude") {
+    const kr = s0.cost != null ? `${s0.cost.toFixed(2).replace(".", ",")} kr` : "";
+    await notify(env, db, settings, "done", `done:${s0.start}`, "Opladning færdig",
+      `${(s0.kwh || 0).toFixed(1).replace(".", ",")} kWh${kr ? " for " + kr : ""}${socTxt}.`);
+  }
+}
+
 // Lille log over laderens tilstand og kommandoer (3 døgn), så fejl kan findes bagefter
 function logCharge(db, e) {
   const now = Date.now();
@@ -814,8 +948,13 @@ async function tick(env, { manual = false } = {}) {
         const r = await runDeparture(settings.depart);
         report.actions.push({ schedule: s.id, results: r });
         db.lastDepart = { at: now, by: "plan", time: schedTime(s), ready: s.ready || s.time, profile: settings.depart, rounds: Number(settings.depart.rounds) || 1, results: r };
+        if (!r.some((x) => x.ok === true))
+          await notify(env, db, settings, "heat", `heat:${s.id}:${lp.date}`, "Opvarmningen startede ikke",
+            "Bilen svarede ikke på den planlagte opvarmning. Den har måske ingen mobilforbindelse. Start den selv i appen, eller vent til du sidder i bilen.");
       } catch (e) {
         db.lastDepart = { at: now, by: "plan", time: schedTime(s), ready: s.ready || s.time, profile: settings.depart, error: e.message };
+        await notify(env, db, settings, "heat", `heat:${s.id}:${lp.date}`, "Opvarmningen startede ikke",
+          `${e.message}. Start den selv i appen, eller vent til du sidder i bilen.`);
       }
     }
   }
@@ -825,11 +964,15 @@ async function tick(env, { manual = false } = {}) {
   try {
     status = await withSession(env, async () => summarize(await getCachedStatus()));
     if (status.trusted) db.lastGood = { ...status, savedAt: now };
-    if (db.conn?.loginError) db.conn = { ...db.conn, loginError: null };
     else report.mgUntrusted = true;
+    if (db.conn?.loginError) db.conn = { ...db.conn, loginError: null };
   } catch (e) {
     report.mgError = e.message;
-    if (e.status === 401) db.conn = { ...(db.conn || {}), loginError: now };
+    if (e.status === 401) {
+      db.conn = { ...(db.conn || {}), loginError: now };
+      await notify(env, db, settings, "conn", `login:${lp.date}`, "MG afviser login",
+        "Workeren kan ikke logge ind hos MG. Er kodeordet ændret? Så skal MG_PASS også rettes i Cloudflare.");
+    }
   }
   if (status && status.trusted && status.mileageKm != null) {
     const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
@@ -924,6 +1067,7 @@ async function tick(env, { manual = false } = {}) {
     }
     // Opladning færdig (bilen fuld, eller ingen strøm i lang tid) eller bil koblet fra: gem opladningen
     const unplugged = !es.connected && prev?.connected;
+    var sessBefore = db.sessions[0]?.start;
     if (db.session) {
       const idle = now - (db.session.last || now);
       const finished = es.opMode === 4 || (plan?.done && idle > 20 * 60e3) || idle > 8 * 3600e3;
@@ -944,6 +1088,7 @@ async function tick(env, { manual = false } = {}) {
     } catch (e) {
       report.easeeError = e.message;
     }
+    await chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore);
     db.easee = es;
   }
 
@@ -1231,7 +1376,7 @@ function publicData(db, plan, settings, env) {
   };
 }
 
-const SETTING_KEYS = ["depart", "schedules", "area", "gln", "supplierOre", "capKwh", "kw", "homeLimit", "smart"];
+const SETTING_KEYS = ["depart", "schedules", "area", "gln", "supplierOre", "capKwh", "kw", "homeLimit", "smart", "push"];
 
 export default {
   async fetch(request, env) {
@@ -1265,6 +1410,25 @@ export default {
           await kvPut(env, "db", db);
         }
         return json({ ok: true, source: "live", status: liveStatus });
+      }
+
+      if (route === "/api/push/key") return json({ ok: true, key: (await vapidKeys(env)).pub });
+      if (route === "/api/push/subscribe" && request.method === "POST") {
+        const sub = body.sub;
+        if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) return json({ ok: false, error: "Ugyldig tilmelding" }, 400);
+        const subs = (await kvGet(env, "push", [])).filter((s) => s.endpoint !== sub.endpoint);
+        subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth }, name: String(body.name || "Telefon").slice(0, 40), at: Date.now() });
+        await kvPut(env, "push", subs.slice(-10));
+        return json({ ok: true, devices: subs.length });
+      }
+      if (route === "/api/push/unsubscribe" && request.method === "POST") {
+        const subs = (await kvGet(env, "push", [])).filter((s) => s.endpoint !== body.endpoint);
+        await kvPut(env, "push", subs);
+        return json({ ok: true, devices: subs.length });
+      }
+      if (route === "/api/push/test" && request.method === "POST") {
+        const results = await sendPush(env, { title: "Test fra MG-appen", body: "Push-beskeder virker på denne telefon.", tag: "test", url: "./" }, body.endpoint);
+        return json({ ok: results.some((r) => r.status >= 200 && r.status < 300), results });
       }
 
       if (route === "/api/command" && request.method === "POST") {

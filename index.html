@@ -134,6 +134,9 @@ body.locked{overflow:hidden}
 .field input[type=time]{font-family:var(--mono);font-size:28px;min-height:64px;text-align:center}
 .field .hint{font-size:12px;color:var(--dim)}
 .field .hint.ok{color:var(--ok)} .field .hint.bad{color:var(--bad)}
+.chkrow{display:flex;align-items:center;gap:12px;min-height:44px;font-size:15px;color:var(--text);cursor:pointer}
+.chkrow input{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--accent);margin:0}
+.field input.tsm[type=time]{font-size:16px;min-height:48px}
 .setupbox{background:var(--accent-bg);border:1px solid var(--accent-line);border-radius:var(--r);padding:12px;margin-top:12px}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:4px 2px;border-bottom:1px solid var(--line);width:100%;text-align:left}
 .toggle:last-child{border-bottom:0}
@@ -753,6 +756,23 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
       <option value="off">Kun når jeg trykker ↻</option>
     </select>
     <div class="hint">Seneste status er det, bilen selv har meldt ind til MG. Frisk status vækker bilen og giver også indetemperatur, men bruger lidt af 12V-batteriet.</div></div>
+
+  <div class="section-t">Push-beskeder</div>
+  <div class="field" style="margin-top:6px">
+    <div class="row"><button class="btn sm" id="pushOn" style="flex:1"><i class="ti ti-bell"></i> <span>Slå til på denne telefon</span></button><button class="btn sm" id="pushTest" style="width:auto;padding:0 14px;display:none">Send test</button></div>
+    <div class="hint" id="pushHint">Få besked på telefonen, også når appen er lukket, hvis noget skal ordnes.</div></div>
+  <div class="field" id="pushTypes"><label>Giv besked når</label>
+    <label class="chkrow"><input type="checkbox" data-push="stuck"> Bilen ikke lader, når den skal</label>
+    <label class="chkrow"><input type="checkbox" data-push="plug"> Bilen ikke er sat i om aftenen</label>
+    <label class="chkrow"><input type="checkbox" data-push="heat"> Planlagt opvarmning ikke starter</label>
+    <label class="chkrow"><input type="checkbox" data-push="conn"> MG afviser login</label>
+    <label class="chkrow"><input type="checkbox" data-push="done"> Opladningen er færdig</label>
+  </div>
+  <div class="grid2">
+    <div class="field"><label for="sPlugTime">Tjek om den er sat i kl.</label><input id="sPlugTime" class="tsm" type="time" step="60" value="21:00"></div>
+    <div class="field"><label for="sPlugBelow">Kun når batteriet er under (%)</label><input id="sPlugBelow" inputmode="numeric" placeholder="50"></div>
+  </div>
+  <div class="hint" style="font-size:12px;color:var(--dim);margin-top:6px">Valgene deles med Workeren og gælder alle telefoner, der har slået beskeder til.</div>
 
   <div class="section-t">Elpris</div>
   <div class="field"><label for="sArea">Prisområde</label><select id="sArea"><option value="DK1">DK1 · Vestdanmark</option><option value="DK2">DK2 · Østdanmark</option></select></div>
@@ -1795,6 +1815,11 @@ function openSettings() {
   Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
   if (cfg.netName) $('#netHint').textContent = 'Netselskab: ' + cfg.netName;
   $('#setupBox').style.display = cfg.url && cfg.key ? 'none' : '';
+  const ps = { ...PUSH_DEFAULTS, ...(data?.settings?.push || {}) };
+  $$('[data-push]').forEach((c) => { c.checked = ps[c.dataset.push] !== false; });
+  $('#sPlugTime').value = ps.plugTime || '21:00';
+  $('#sPlugBelow').value = ps.plugBelow ?? 50;
+  renderPush();
   openSheet('settings');
 }
 $('#settingsBtn').addEventListener('click', openSettings);
@@ -1810,9 +1835,88 @@ $('#saveSettings').addEventListener('click', async () => {
     await api('/api/settings', { method: 'POST', body: {
       area: cfg.area, gln: cfg.gln, supplierOre: num(cfg.ore), capKwh: num(cfg.cap), kw: num(cfg.kw) || 11, homeLimit: num(cfg.homeLimit) || 80,
       smart: cfg.defHours === 'off' ? { enabled: false } : { enabled: true, defaultHours: Number(cfg.defHours) || 12 },
+      push: pushSettingsFromForm(),
     } });
   } catch {}
   renderStatus(); renderData();
+});
+
+// ---------- Push-beskeder ----------
+const PUSH_DEFAULTS = { stuck: true, conn: true, heat: true, plug: true, plugTime: '21:00', plugBelow: 50, done: false };
+function pushSettingsFromForm() {
+  const o = {};
+  $$('[data-push]').forEach((c) => { o[c.dataset.push] = c.checked; });
+  o.plugTime = $('#sPlugTime').value || '21:00';
+  o.plugBelow = Math.min(100, Math.max(5, Number($('#sPlugBelow').value) || 50));
+  return o;
+}
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIos = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+async function currentSub() {
+  if (!pushSupported()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  return reg.pushManager.getSubscription();
+}
+const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), (c) => c.charCodeAt(0));
+async function renderPush() {
+  const btn = $('#pushOn'), hint = $('#pushHint'), test = $('#pushTest');
+  hint.className = 'hint';
+  if (!pushSupported()) {
+    btn.disabled = true; test.style.display = 'none';
+    hint.textContent = isIos() && !standalone()
+      ? 'På iPhone virker beskeder kun, når appen er lagt på hjemmeskærmen: tryk Del → "Føj til hjemmeskærm", og åbn den derfra.'
+      : 'Denne browser kan ikke modtage push-beskeder.';
+    return;
+  }
+  btn.disabled = false;
+  const sub = await currentSub().catch(() => null);
+  if (sub && Notification.permission === 'granted') {
+    btn.querySelector('span').textContent = 'Slå fra på denne telefon';
+    btn.dataset.on = '1'; test.style.display = '';
+    hint.className = 'hint ok'; hint.textContent = 'Beskeder er slået til på denne telefon.';
+  } else {
+    btn.querySelector('span').textContent = 'Slå til på denne telefon';
+    btn.dataset.on = ''; test.style.display = 'none';
+    if (Notification.permission === 'denied') { hint.className = 'hint bad'; hint.textContent = 'Beskeder er blokeret for appen. Tillad dem i telefonens indstillinger for appen/browseren og prøv igen.'; }
+    else hint.textContent = 'Få besked på telefonen, også når appen er lukket, hvis noget skal ordnes.';
+  }
+}
+$('#pushOn').addEventListener('click', async () => {
+  const btn = $('#pushOn'), hint = $('#pushHint');
+  btn.disabled = true;
+  try {
+    if (btn.dataset.on) {
+      const sub = await currentSub();
+      if (sub) { await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
+      toast('Beskeder slået fra', 'ok', 1500);
+    } else {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Du skal tillade beskeder for at slå dem til');
+      const { key } = await api('/api/push/key');
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (sub) await sub.unsubscribe().catch(() => {});
+      sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+      const name = isIos() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Telefon';
+      await api('/api/push/subscribe', { method: 'POST', body: { sub: sub.toJSON(), name } });
+      await api('/api/settings', { method: 'POST', body: { push: pushSettingsFromForm() } }).then((r) => { if (data) { data.settings = r.settings; save(LS.data, data); } }).catch(() => {});
+      await api('/api/push/test', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {});
+      toast('Beskeder slået til – der kommer en testbesked', 'ok', 3000);
+    }
+  } catch (e) {
+    hint.className = 'hint bad'; hint.textContent = e.message;
+    btn.disabled = false; return;
+  }
+  btn.disabled = false;
+  renderPush();
+});
+$('#pushTest').addEventListener('click', async () => {
+  try {
+    const sub = await currentSub();
+    const r = await api('/api/push/test', { method: 'POST', body: { endpoint: sub?.endpoint } });
+    toast(r.ok ? 'Testbesked sendt' : 'Testbeskeden kom ikke igennem', r.ok ? 'ok' : 'bad', 2500);
+  } catch (e) { toast(e.message, 'bad', 3000); }
 });
 
 // opsætningslink
