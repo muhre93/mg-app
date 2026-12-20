@@ -409,6 +409,13 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
 #easeeCard.live{border-color:transparent;box-shadow:0 0 26px rgba(56,220,255,.18)}
 @keyframes gspin{to{--ga:360deg}}
 
+
+.dayrow{width:100%;text-align:left;color:inherit;font:inherit;cursor:pointer}
+.dayrow.open{border-color:var(--cy);box-shadow:0 0 14px rgba(56,220,255,.18)}
+.daydetail{margin:-4px 0 10px;padding:10px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.daydetail .dt{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:14px;border-bottom:1px solid rgba(255,255,255,.06)}
+.daydetail .dt:last-child{border-bottom:0}
+.daydetail .dt.sum{color:var(--cy-soft);font-weight:500}
 /* Overblik */
 .ovbars{display:flex;align-items:flex-end;gap:2px;height:150px;margin-top:12px;position:relative}
 .ovbars .b{flex:1;border-radius:4px 4px 1px 1px;min-height:2px;position:relative;transform-origin:bottom;animation:grow .6s var(--ease) both;animation-delay:calc(var(--i)*8ms);opacity:.92}
@@ -495,6 +502,10 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
         <div class="seg" style="margin-top:8px" data-seat="seatRight">
           <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
         </div>
+        <div class="spread" style="margin-top:14px"><div class="lbl">Antal gange bilen varmer</div><div class="lbl">ca. 10 min pr. gang</div></div>
+        <div class="seg" style="margin-top:8px" data-seat="rounds">
+          <button class="btn sm" data-l="1">1 gang</button><button class="btn sm" data-l="2">2 gange</button>
+        </div>
       </div>
     </div>
 
@@ -502,7 +513,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
     <div class="list" id="schedules"></div>
     <div class="card" id="schedAddCard" style="margin-top:10px">
       <div class="lbl">Bilen skal være varm kl.</div>
-      <input type="time" id="addTime" value="07:00" step="900" class="mono" style="width:100%;min-height:64px;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:#0F2149;color:var(--text);font-size:30px;text-align:center">
+      <input type="time" id="addTime" value="07:00" step="60" class="mono" style="width:100%;min-height:64px;margin-top:8px;border-radius:12px;border:1px solid var(--line);background:#0F2149;color:var(--text);font-size:30px;text-align:center">
       <div class="chips" id="addDays" style="margin-top:12px">
         <button class="chip on" data-d="1">Man</button><button class="chip on" data-d="2">Tir</button><button class="chip on" data-d="3">Ons</button><button class="chip on" data-d="4">Tor</button><button class="chip on" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
       </div>
@@ -557,7 +568,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
       <div class="stat"><div class="lbl">Snit kr/kWh</div><div class="n" id="stAvg">–</div></div>
     </div>
     <div class="card" style="margin-top:10px"><div class="lbl">Kroner pr. måned</div><div class="mbars" id="mbars"></div></div>
-    <div class="section-t">Seneste opladninger</div>
+    <div class="section-t">Seneste opladninger <button class="pill" id="addOut" style="cursor:pointer"><i class="ti ti-plus"></i> Ladning ude</button></div>
     <div class="list" id="sessions"></div>
   </section>
 
@@ -661,9 +672,23 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
     <div class="stat"><div class="lbl">Seneste 7 dage</div><div class="n" id="tr7">–</div></div>
     <div class="stat"><div class="lbl">Snit kWh/100</div><div class="n" id="trAvg">–</div></div>
   </div>
-  <div class="section-t">Seneste ture</div>
+  <div class="section-t">Dag for dag <span class="pill" data-tznote>dansk tid</span></div>
   <div class="list" id="tripList"></div>
-  <div class="foot">Turene regnes ud fra bilens kilometertal og batteri, som Workeren noterer hvert kvarter. Korte ture tæt på hinanden kan blive slået sammen. Forbruget er et skøn ud fra batteriprocenten.</div>
+  <div class="foot"><span id="trPrice"></span> Tryk på en dag for at se turene. Workeren ser kun bilens kilometertal og batteri, når bilen melder ind efter at have parkeret, så starttider er et skøn (ca.), og ture tæt på hinanden kan blive slået sammen. Forbruget regnes ud fra batteriprocenten.</div>
+</div></div>
+
+<!-- Ladning ude (lynlader) -->
+<div class="sheet-bg" id="sheet-out"><div class="sheet">
+  <div class="grab"></div>
+  <div class="spread"><h2>Ladning ude</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
+  <div class="sub">Fx lynlader eller ladestander ude. Tallene står på kvitteringen eller i ladeappen.</div>
+  <div class="grid2" style="margin-top:12px">
+    <div class="field"><label for="outKwh">kWh ladet</label><input id="outKwh" inputmode="decimal" placeholder="35,5"></div>
+    <div class="field"><label for="outCost">Pris i alt (kr)</label><input id="outCost" inputmode="decimal" placeholder="199"></div>
+  </div>
+  <div class="field"><label for="outAt">Hvornår</label><input id="outAt" type="datetime-local"></div>
+  <div class="sub" id="outErr" style="color:var(--bad);min-height:18px"></div>
+  <button class="btn primary big" id="outSave"><i class="ti ti-device-floppy"></i><span>Gem ladning</span></button>
 </div></div>
 
 <!-- Opladning -->
@@ -683,6 +708,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
   <div class="bars" id="ssBars" style="height:110px"></div>
   <div class="legend" id="ssLegend" style="margin-top:8px"><span><i class="g"></i>Billig</span><span><i class="y"></i>Middel</span><span><i class="r"></i>Dyr</span></div>
   <div class="list" id="ssList" style="margin-top:12px"></div>
+  <button class="btn stop" id="ssDel" style="margin-top:12px;display:none"><i class="ti ti-trash"></i><span>Slet denne ladning</span></button>
   <div class="foot" id="ssFoot">Energien måles af Easee-laderen hvert kvarter og prissættes med timeprisen inkl. afgifter, nettarif og dit tillæg.</div>
 </div></div>
 
@@ -690,7 +716,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
 <div class="sheet-bg" id="sheet-sched"><div class="sheet">
   <div class="grab"></div>
   <div class="spread"><h2 id="schedTitle">Planlagt opvarmning</h2><button class="iconbtn" data-close aria-label="Luk"><i class="ti ti-x"></i></button></div>
-  <div class="field"><label for="schedTime">Bilen skal være klar kl.</label><input type="time" id="schedTime" value="07:00" step="900"></div>
+  <div class="field"><label for="schedTime">Bilen skal være klar kl.</label><input type="time" id="schedTime" value="07:00" step="60"></div>
   <div class="field"><label>Dage</label><div class="chips" id="schedDays">
     <button class="chip" data-d="1">Man</button><button class="chip" data-d="2">Tir</button><button class="chip" data-d="3">Ons</button><button class="chip" data-d="4">Tor</button><button class="chip" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
   </div></div>
@@ -767,7 +793,7 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier: 'Elforbundet', ore: '', sub: '', remind: '20/11', cap: '', kw: '11', homeLimit: '80', defHours: '12', auto: 'cache', temp: 22,
-  depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false } };
+  depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false, rounds: 1 } };
 let cfg = { ...DEFAULTS, ...load(LS.cfg, {}) };
 cfg.depart = { ...DEFAULTS.depart, ...(cfg.depart || {}) };
 let status = load(LS.status, null);
@@ -835,8 +861,16 @@ function openSheet(name) {
 }
 function openSession(se) {
   if (!se) return;
+  const ude = se.type === 'ude';
+  $('#ssDel').style.display = ude ? '' : 'none';
+  $('#ssDel').onclick = ude ? async () => {
+    if (!confirm('Slet ladningen ' + dayName(se.start).toLowerCase() + ' (' + fmt(se.kwh, 1) + ' kWh, ' + kr(se.cost) + ' kr)?')) return;
+    try { const r = await api('/api/manual-charge', { method: 'POST', body: { delete: se.id } }); data.sessions = r.sessions; data.months = r.months; closeSheets(); renderData(); toast('Ladningen er slettet', 'ok'); }
+    catch (e) { toast(e.message, 'bad', 4000); }
+  } : null;
+  $('#ssFoot').textContent = ude ? 'Tastet ind fra appen. Tæller med i statistik og i prisen pr. kWh for dine ture.' : 'Energien måles af Easee-laderen hvert kvarter og prissættes med timeprisen inkl. afgifter, nettarif og dit tillæg.';
   const parts = (se.parts || []).filter(p => p.kwh > 0.005);
-  $('#ssTitle').textContent = se.live ? 'Opladning i gang' : 'Opladning ' + dayName(se.start).toLowerCase();
+  $('#ssTitle').textContent = se.live ? 'Opladning i gang' : (ude ? 'Ladning ude ' : 'Opladning ') + dayName(se.start).toLowerCase();
   $('#ssSub').textContent = `${hhmm(se.start)}–${se.live ? 'nu' : hhmm(se.end)}` + (se.socStart != null && se.socEnd != null ? ` · batteri ${Math.round(se.socStart)} → ${Math.round(se.socEnd)} %` : '') + (se.mode === 'smart' && se.hours ? ` · smart ${se.hours} t` : se.mode === 'now' ? ' · lad nu' : '');
   $('#ssKwh').textContent = fmt(se.kwh, 1); $('#ssKr').textContent = fmt(se.cost, 0);
   const avg = se.avg || (se.kwh ? se.cost / se.kwh : null); $('#ssAvg').textContent = avg ? kr(avg) : '–';
@@ -866,11 +900,32 @@ function openSession(se) {
       <div class="rv">${kr(p.cost)} kr<small>${fmt(p.kwh, 1)} kWh</small></div></div>`).join('');
   } else {
     $('#ssBars').innerHTML = '';
-    $('#ssList').innerHTML = '<div class="card empty"><i class="ti ti-clock-off"></i>Forløbet time for time blev ikke gemt for denne opladning.</div>';
+    $('#ssList').innerHTML = ude ? '' : '<div class="card empty"><i class="ti ti-clock-off"></i>Forløbet time for time blev ikke gemt for denne opladning.</div>';
   }
   $('#sheet-sess').classList.add('open');
   document.body.classList.add('locked');
 }
+function openOut() {
+  const p = dkParts(Date.now());
+  $('#outAt').value = `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}T${String(p.h).padStart(2, '0')}:${String(p.mi ?? p.min ?? 0).padStart(2, '0')}`;
+  $('#outKwh').value = ''; $('#outCost').value = ''; $('#outErr').textContent = '';
+  $('#sheet-out').classList.add('open'); document.body.classList.add('locked');
+}
+$('#addOut').addEventListener('click', () => { vibe(8); openOut(); });
+['#outKwh', '#outCost'].forEach(id => $(id).addEventListener('input', () => { $('#outErr').textContent = ''; }));
+$('#outSave').addEventListener('click', async () => {
+  const kwh = Number($('#outKwh').value.replace(',', '.')), cost = Number($('#outCost').value.replace(',', '.'));
+  if (!(kwh > 0)) { $('#outErr').textContent = 'Skriv hvor mange kWh der blev ladet.'; return; }
+  if (!(cost >= 0) || $('#outCost').value.trim() === '') { $('#outErr').textContent = 'Skriv prisen i kroner.'; return; }
+  let at = Date.now();
+  const v = $('#outAt').value;
+  if (v) { const [d, t] = v.split('T'); const [y, mo, da] = d.split('-').map(Number); const [h, mi] = t.split(':').map(Number); at = dkToMs(y, mo, da, h, mi); }
+  try {
+    const r = await api('/api/manual-charge', { method: 'POST', body: { kwh, cost, at } });
+    data.sessions = r.sessions; data.months = r.months;
+    closeSheets(); renderData(); toast(`Gemt: ${fmt(kwh, 1)} kWh for ${kr(cost)} kr`, 'ok', 3000); vibe(30);
+  } catch (e) { $('#outErr').textContent = e.message; }
+});
 function closeSheets() { $$('.sheet-bg.open').forEach(s => s.classList.remove('open')); document.body.classList.remove('locked'); }
 $$('[data-sheet]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
 $$('.sheet-bg').forEach(bg => {
@@ -1013,7 +1068,9 @@ function profileItems(pr) {
 function departSummary(pr) { return profileItems(pr).map(x => x[1]).join(' · '); }
 
 // Seneste opvarmning: fra appen selv eller fra Workeren (planlagt)
-const HEAT_MIN = 20; // vis "i gang" i højst 20 min, eller til bilen melder klima slukket
+// Bilen varmer ca. 10 min ad gangen; ved 2 gange starter Workeren den igen efter 10 min
+const heatRounds = (h) => Number(h?.rounds || h?.profile?.rounds || 1) >= 2 ? 2 : 1;
+const heatMinutes = (h) => heatRounds(h) * 10 + 1;
 function lastHeat() {
   const mine = load('mgapp.heat', null), srv = data?.lastDepart || null;
   let h = mine;
@@ -1024,8 +1081,11 @@ function lastHeat() {
 function heatActive() {
   const h = lastHeat();
   if (!h || !h.at || h.stoppedAt || h.error) return false;
-  if (Date.now() - h.at > HEAT_MIN * 60e3) return false;
-  if (status && status.trusted !== false && status.statusTime && status.statusTime > h.at + 3 * 60e3 && !status.climateOn) return false;
+  const age = Date.now() - h.at;
+  if (age > heatMinutes(h) * 60e3) return false;
+  // Bilen melder klima slukket (men ikke i pausen mellem 1. og 2. gang)
+  const between = heatRounds(h) === 2 && age > 9 * 60e3 && age < 14 * 60e3;
+  if (!between && status && status.trusted !== false && status.statusTime && status.statusTime > (h.repeatedAt || h.at) + 3 * 60e3 && !status.climateOn) return false;
   return true;
 }
 function renderHeat() {
@@ -1040,17 +1100,18 @@ function renderHeat() {
     if (active) {
       const res = Object.fromEntries((h.results || []).map(r => [r.cmd, r.ok]));
       const mins = Math.max(0, Math.round((Date.now() - h.at) / 60000));
-      el.innerHTML = `<div class="hd"><span><i class="ti ti-flame flame"></i> Opvarmning i gang${h.by === 'plan' ? ' (planlagt)' : ''}</span><span class="mono">startet ${hhmm(h.at)} · ${mins} min</span></div>
+      const rr = heatRounds(h), left = Math.max(0, heatMinutes(h) - 1 - mins);
+      el.innerHTML = `<div class="hd"><span><i class="ti ti-flame flame"></i> Opvarmning i gang${h.by === 'plan' ? ' (planlagt)' : ''}</span><span class="mono">${rr === 2 ? (mins >= 10 ? '2. gang' : '1. gang af 2') + ' · ' : ''}ca. ${left} min tilbage</span></div>
         <div class="steps">${profileItems(h.profile).map(([ic, txt, cmd]) => { const ok = res[cmd]; const c = ok === true ? 'ok' : ok === false ? 'bad' : 'wait'; const si = ok === true ? 'ti-circle-check' : ok === false ? 'ti-circle-x' : 'ti-clock';
           return `<span class="st ${c}"><i class="ti ${si}"></i>${esc(txt)}</span>`; }).join('')}</div>
-        <div class="sub" style="margin-top:8px">Grøn: bekræftet af bilen · gul: sendt, men ikke bekræftet. Bilen slukker selv efter en tid, eller tryk Stop.</div>`;
+        <div class="sub" style="margin-top:8px">Grøn: bekræftet af bilen · gul: sendt, men ikke bekræftet. Startet ${hhmm(h.at)}. Bilen slukker selv efter ca. 10 min${rr === 2 ? ', og Workeren starter den én gang til' : ''}. Tryk Stop for at stoppe før.</div>`;
     } else {
       el.innerHTML = `<div class="hd"><span>Når du trykker, starter</span><span>${h && h.stoppedAt ? 'stoppet ' + hhmm(h.stoppedAt) : h && h.at ? 'sidst ' + ago(h.at) : ''}</span></div>
         <div class="steps">${profileItems().map(([ic, txt]) => `<span class="st"><i class="ti ${ic}"></i>${esc(txt)}</span>`).join('')}</div>`;
     }
   });
 }
-setInterval(() => { if (document.visibilityState === 'visible') renderHeat(); }, 30000);
+setInterval(() => { if (document.visibilityState === 'visible') renderHeat(); }, 15000);
 
 async function depart(btn) {
   if (heatActive()) return stopHeat(btn);
@@ -1066,7 +1127,7 @@ async function depart(btn) {
       await api('/api/command', { method: 'POST', body: { cmd: 'climate_start', temp: cfg.temp } });
       res = { results: [{ cmd: 'climate_start', ok: true }] };
     }
-    save('mgapp.heat', { at: Date.now(), by: 'app', profile, results: res.results });
+    save('mgapp.heat', { at: Date.now(), by: 'app', profile, rounds: profile.rounds || 1, results: res.results });
     const bad = res.results.filter(r => r.ok === false);
     toast(bad.length ? `Startet, men ${bad.length} trin fejlede` : 'Opvarmning startet', bad.length ? 'bad' : 'ok', 3500);
     vibe(30);
@@ -1127,7 +1188,7 @@ function dayText(days) {
 }
 function nextRun(s) {
   if (!s.enabled) return null;
-  const [h, m] = s.time.split(':').map(Number), now = Date.now(), t = dkParts(now);
+  const [h, m] = schedStart(s).split(':').map(Number), now = Date.now(), t = dkParts(now);
   for (let i = 0; i < 8; i++) {
     const ms = dkToMs(t.y, t.m, t.d + i, h, m);
     if (ms > now && (s.days || []).includes(dkParts(ms).wd)) return new Date(ms);
@@ -1147,7 +1208,7 @@ function renderSchedules() {
   if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-alarm"></i></div>
-      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(s.time)}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long', timeZone: TZ })} kl. ${esc(s.time)}</div>` : ''; })()}</button>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(schedStart(s))}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long', timeZone: TZ })} kl. ${esc(schedStart(s))}</div>` : ''; })()}</button>
       <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
     </div>`).join('');
   el.classList.add('stagger');
@@ -1162,6 +1223,7 @@ async function saveSchedules(list) {
   catch (e) { toast(e.message, 'bad', 4000); }
 }
 function addMinutes(t, m) { const [h, mi] = t.split(':').map(Number); let x = (h * 60 + mi + m + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
+function schedStart(s) { return s.ready ? addMinutes(s.ready, -(Number(s.lead) || 0)) : s.time; }
 function roundQuarter(t) { const [h, m] = t.split(':').map(Number); const x = Math.round((h * 60 + m) / 15) * 15 % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
 function editSchedule(id) {
   const list = data?.settings?.schedules || [];
@@ -1182,7 +1244,7 @@ $('#addSchedule').addEventListener('click', async (e) => {
   const lead = Number($('#addLead button.on')?.dataset.m || 0);
   const days = $$('#addDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
-  const s = { id: 's' + Date.now().toString(36), ready, lead, days, enabled: true, time: roundQuarter(addMinutes(ready, -lead)) };
+  const s = { id: 's' + Date.now().toString(36), ready, lead, days, enabled: true, time: addMinutes(ready, -lead) };
   const list = (data?.settings?.schedules || []).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   const btn = e.currentTarget;
   btn.classList.add('busy');
@@ -1195,7 +1257,7 @@ $('#schedSave').addEventListener('click', async () => {
   const lead = Number($('#schedLead').value) || 0;
   const days = $$('#schedDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
-  const s = { ...editingSchedule, ready, lead, days, time: roundQuarter(addMinutes(ready, -lead)) };
+  const s = { ...editingSchedule, ready, lead, days, time: addMinutes(ready, -lead) };
   const list = (data?.settings?.schedules || []).filter(x => x.id !== s.id).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   closeSheets();
   await saveSchedules(list);
@@ -1345,24 +1407,52 @@ $$('[data-win]').forEach(b => b.addEventListener('click', async () => {
 }));
 
 // ---------- ture ----------
+// Bilen melder kun ind, når den parkerer, så starttidspunktet er et skøn (ca. 45 km/t i snit)
+const tripStart = (t) => Math.max(t.start, t.end - Math.max(5 * 60e3, (t.km / 45) * 3600e3));
+const dkDate = (ms) => { const p = dkParts(ms); return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`; };
+// Gennemsnitlig ladepris (hjemme og ude) de seneste 90 dage
+function avgChargePrice() {
+  const ss = [...(data?.sessions || [])].filter(x => Date.now() - x.start < 90 * 86400e3 && x.kwh > 0);
+  const k = ss.reduce((a, x) => a + x.kwh, 0), c = ss.reduce((a, x) => a + x.cost, 0);
+  if (k > 1) return c / k;
+  const m = Object.values(data?.months || {}); const mk = m.reduce((a, x) => a + x.kwh, 0);
+  return mk > 1 ? m.reduce((a, x) => a + x.cost, 0) / mk : null;
+}
+let openDay = null;
 function renderTrips() {
   const trips = data?.trips || [];
   const el = $('#tripList');
+  const price = avgChargePrice();
   if (data && !data.features?.storage) { el.innerHTML = `<div class="card empty"><i class="ti ti-database-off"></i>Ture kræver lageret i Cloudflare.</div>`; }
   else if (!trips.length) { el.innerHTML = `<div class="card empty"><i class="ti ti-route"></i>Ingen ture endnu.<br>Den første kommer, når du har kørt en tur, efter Workeren er sat op.</div>`; }
   else {
-    el.innerHTML = trips.map((t, i) => `<div class="li" style="--i:${i}">
-      <div class="ic"><i class="ti ti-route"></i></div>
-      <div><div class="t">${dayName(t.start)} · ${hhmm(t.start)}–${hhmm(t.end)}</div><div class="s">${t.usedPct != null ? fmt(t.usedPct, 0) + ' % batteri' : ''}${t.kwh != null ? ' · ' + fmt(t.kwh, 1) + ' kWh' : ''}</div></div>
-      <div class="rv">${fmt(t.km, 1)} km<small>${t.kwhPer100 != null ? fmt(t.kwhPer100, 1) + ' kWh/100' : ''}</small></div></div>`).join('');
-    el.classList.add('stagger');
+    const days = new Map();
+    for (const t of trips) { const k = dkDate(t.end); if (!days.has(k)) days.set(k, []); days.get(k).push(t); }
+    const charged = (k) => (data?.sessions || []).filter(x => dkDate(x.start) === k);
+    el.innerHTML = [...days.entries()].map(([k, ts], i) => {
+      const km = ts.reduce((a, t) => a + t.km, 0), kwh = ts.reduce((a, t) => a + (t.kwh || 0), 0);
+      const cost = price != null ? kwh * price : null, open = openDay === k;
+      const ch = charged(k), chK = ch.reduce((a, x) => a + x.kwh, 0), chC = ch.reduce((a, x) => a + x.cost, 0);
+      const detail = open ? `<div class="daydetail">
+        ${ts.slice().reverse().map(t => `<div class="dt"><span class="mono">ca. ${hhmm(tripStart(t))}–${hhmm(t.end)}</span><span>${fmt(t.km, 1)} km${t.kwh ? ' · ' + fmt(t.kwh, 1) + ' kWh' : ''}</span></div>`).join('')}
+        <div class="dt sum"><span>Kørsel i alt</span><span>${fmt(km, 1)} km · ${fmt(kwh, 1)} kWh${cost != null ? ' · ' + kr(cost) + ' kr' : ''}</span></div>
+        <div class="dt sum"><span>Ladet samme dag</span><span>${ch.length ? `${fmt(chK, 1)} kWh · ${kr(chC)} kr` : 'ingen'}</span></div>
+      </div>` : '';
+      return `<button class="li dayrow${open ? ' open' : ''}" style="--i:${i}" data-day="${k}">
+        <div class="ic"><i class="ti ti-calendar-event"></i></div>
+        <div><div class="t">${dayName(ts[0].end)}</div><div class="s">${ts.length} ${ts.length === 1 ? 'tur' : 'ture'} · ${fmt(kwh, 1)} kWh</div></div>
+        <div class="rv">${fmt(km, 1)} km<small>${cost != null ? 'ca. ' + kr(cost) + ' kr' : ''}</small></div></button>${detail}`;
+    }).join('');
+    $$('#tripList [data-day]').forEach(b => b.addEventListener('click', () => { vibe(8); openDay = openDay === b.dataset.day ? null : b.dataset.day; renderTrips(); }));
   }
   $('#trKm').textContent = status?.mileageKm != null ? fmt(status.mileageKm) : '–';
-  const wk = trips.filter(t => Date.now() - t.start < 7 * 86400e3).reduce((a, t) => a + t.km, 0);
+  const wk = trips.filter(t => Date.now() - t.end < 7 * 86400e3).reduce((a, t) => a + t.km, 0);
   $('#tr7').textContent = trips.length ? fmt(wk) + ' km' : '–';
-  const withE = trips.filter(t => t.kwh != null && t.km > 2);
-  const avg = withE.length ? withE.reduce((a, t) => a + t.kwh, 0) / withE.reduce((a, t) => a + t.km, 0) * 100 : null;
-  $('#trAvg').textContent = avg ? fmt(avg, 1) : '–';
+  // Snit = samlet forbrug / samlede km (små ture rykker ikke batteri-% hver for sig, men summen passer)
+  const last30 = trips.filter(t => Date.now() - t.end < 30 * 86400e3 && t.kwh != null);
+  const km30 = last30.reduce((a, t) => a + t.km, 0), kwh30 = last30.reduce((a, t) => a + t.kwh, 0);
+  $('#trAvg').textContent = km30 > 20 && kwh30 > 0 ? fmt(kwh30 / km30 * 100, 1) : '–';
+  $('#trPrice').textContent = price != null ? `Pris pr. kWh: ${kr(price)} kr (snit af dine opladninger, hjemme og ude, seneste 90 dage).` : '';
 }
 
 // ---------- render: data fra Workeren ----------
@@ -1454,8 +1544,8 @@ function renderStats() {
   const all = cur ? [cur, ...ss] : ss;
   window.__sessions = all;
   $('#sessions').innerHTML = all.length ? all.map((s, i) => `<button class="li" style="--i:${i}" data-sess="${i}">
-      <div class="ic"><i class="ti ti-${s.live ? 'bolt' : 'plug-connected'}"></i></div>
-      <div><div class="t">${s.live ? 'I gang · ' : ''}${dayName(s.start)}</div><div class="s">${hhmm(s.start)}–${s.live ? 'nu' : hhmm(s.end)}${s.socStart != null && s.socEnd != null ? ` · ${Math.round(s.socStart)}→${Math.round(s.socEnd)} %` : ''}</div></div>
+      <div class="ic"><i class="ti ti-${s.live ? 'bolt' : s.type === 'ude' ? 'charging-pile' : 'plug-connected'}"></i></div>
+      <div><div class="t">${s.live ? 'I gang · ' : s.type === 'ude' ? 'Ude · ' : ''}${dayName(s.start)}</div><div class="s">${s.type === 'ude' ? 'kl. ' + hhmm(s.start) + (s.note ? ' · ' + esc(s.note) : '') : `${hhmm(s.start)}–${s.live ? 'nu' : hhmm(s.end)}`}${s.socStart != null && s.socEnd != null ? ` · ${Math.round(s.socStart)}→${Math.round(s.socEnd)} %` : ''}</div></div>
       <div class="rv">${kr(s.cost)} kr<small>${fmt(s.kwh, 1)} kWh${s.avg ? ' · ' + kr(s.avg) : s.live && s.kwh ? ' · ' + kr(s.cost / s.kwh) : ''}</small></div></button>`).join('')
     : `<div class="card empty"><i class="ti ti-chart-histogram"></i>Ingen opladninger registreret endnu.</div>`;
   $$('#sessions [data-sess]').forEach(b => b.addEventListener('click', () => { vibe(8); openSession(window.__sessions[Number(b.dataset.sess)]); }));
@@ -1822,7 +1912,14 @@ function autoLoad(opening) {
   }
   loadStatus(false);
 }
-setInterval(() => { if (document.visibilityState === 'visible' && cfg.url && cfg.auto !== 'off') { loadStatus(false); loadData(currentView === 'lad'); } }, 120000);
+let lastAuto = 0;
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !cfg.url || cfg.auto === 'off') return;
+  const every = heatActive() || data?.easee?.opMode === 3 ? 20000 : 60000; // oftere mens opvarmning eller opladning kører
+  if (Date.now() - lastAuto < every - 500) return;
+  lastAuto = Date.now();
+  loadStatus(false); loadData(currentView === 'lad');
+}, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) autoLoad(true);
 });
