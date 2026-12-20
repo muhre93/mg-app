@@ -505,7 +505,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
         <div class="seg" style="margin-top:8px" data-seat="seatRight">
           <button class="btn sm" data-l="0">Fra</button><button class="btn sm" data-l="1">1</button><button class="btn sm" data-l="2">2</button><button class="btn sm" data-l="3">3</button>
         </div>
-        <div class="spread" style="margin-top:14px"><div class="lbl">Antal gange bilen varmer</div><div class="lbl">ca. 10 min pr. gang</div></div>
+        <div class="spread" style="margin-top:14px"><div class="lbl">Antal gange, når du starter selv</div><div class="lbl">ca. 10 min pr. gang</div></div>
         <div class="seg" style="margin-top:8px" data-seat="rounds">
           <button class="btn sm" data-l="1">1 gang</button><button class="btn sm" data-l="2">2 gange</button>
         </div>
@@ -520,10 +520,11 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
       <div class="chips" id="addDays" style="margin-top:12px">
         <button class="chip on" data-d="1">Man</button><button class="chip on" data-d="2">Tir</button><button class="chip on" data-d="3">Ons</button><button class="chip on" data-d="4">Tor</button><button class="chip on" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
       </div>
-      <div class="lbl" style="margin-top:12px">Start opvarmningen</div>
-      <div class="seg" id="addLead" style="margin-top:8px">
-        <button class="btn sm" data-m="0">Til tiden</button><button class="btn sm" data-m="10">10 min før</button><button class="btn sm on" data-m="15">15 min før</button><button class="btn sm" data-m="30">30 min før</button>
+      <div class="spread" style="margin-top:12px"><div class="lbl">Antal gange bilen varmer</div><div class="lbl">ca. 10 min pr. gang</div></div>
+      <div class="seg" id="addRounds" style="margin-top:8px">
+        <button class="btn sm on" data-r="1">1 gang</button><button class="btn sm" data-r="2">2 gange</button>
       </div>
+      <div class="lbl" id="addStartHint" style="margin-top:8px;color:var(--muted)"></div>
       <button class="btn primary" id="addSchedule" style="margin-top:12px"><i class="ti ti-alarm-plus"></i> Tilføj planlagt opvarmning</button>
     </div>
     <div class="foot" id="klimaFoot"></div>
@@ -723,9 +724,9 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
   <div class="field"><label>Dage</label><div class="chips" id="schedDays">
     <button class="chip" data-d="1">Man</button><button class="chip" data-d="2">Tir</button><button class="chip" data-d="3">Ons</button><button class="chip" data-d="4">Tor</button><button class="chip" data-d="5">Fre</button><button class="chip" data-d="6">Lør</button><button class="chip" data-d="7">Søn</button>
   </div></div>
-  <div class="field"><label for="schedLead">Start hvor længe før?</label>
-    <select id="schedLead"><option value="0">På tidspunktet</option><option value="10">10 min før</option><option value="15" selected>15 min før</option><option value="20">20 min før</option><option value="30">30 min før</option></select>
-    <div class="hint">Bilen starter med dine valg under "Opvarmningen starter også".</div></div>
+  <div class="field"><label for="schedRounds">Antal gange bilen varmer</label>
+    <select id="schedRounds"><option value="1">1 gang (ca. 10 min)</option><option value="2">2 gange (ca. 20 min)</option></select>
+    <div class="hint" id="schedStartHint">Den starter selv så tidligt, at bilen er varm til tiden.</div></div>
   <div class="stack" style="margin-top:18px">
     <button class="btn primary" id="schedSave"><i class="ti ti-device-floppy"></i> Gem</button>
     <button class="btn" id="schedDelete" style="color:var(--bad)"><i class="ti ti-trash"></i> Slet</button>
@@ -1223,12 +1224,12 @@ function renderSchedules() {
     return;
   }
   $('#schedAddCard').style.display = '';
-  $('#klimaFoot').innerHTML = `Planlagt opvarmning starter det samme som knappen: <b>${esc(departSummary())}</b>. Workeren gør det af sig selv, også når telefonen er slukket. Tider rundes til nærmeste kvarter.`;
+  $('#klimaFoot').innerHTML = `Planlagt opvarmning starter det samme som knappen: <b>${esc(departSummary())}</b>. Den starter 10 min før pr. gang, så bilen er varm til tiden. Workeren gør det af sig selv, også når telefonen er slukket.`;
   const list = data?.settings?.schedules || [];
   if (!list.length) { el.innerHTML = ''; return; }
   el.innerHTML = list.map((s, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-alarm"></i></div>
-      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.lead ? `starter ${esc(schedStart(s))}` : 'starter til tiden'}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long', timeZone: TZ })} kl. ${esc(schedStart(s))}</div>` : ''; })()}</button>
+      <button style="text-align:left" data-edit="${esc(s.id)}"><div class="t mono">${esc(s.ready || s.time)}</div><div class="s">${dayText(s.days || [])} · ${s.rounds ? (s.rounds == 2 ? '2 gange' : '1 gang') + ' · ' : ''}starter ${esc(schedStart(s))}</div>${(() => { const n = nextRun(s); return n ? `<div class="s" style="color:var(--accent-2)">Næste: ${n.toLocaleDateString('da-DK', { weekday: 'long', timeZone: TZ })} kl. ${esc(schedStart(s))}</div>` : ''; })()}</button>
       <button class="toggle ${s.enabled ? 'on' : ''}" style="border:0;min-height:44px;width:auto" data-tog="${esc(s.id)}" aria-label="Til/fra"><span class="sw"></span></button>
     </div>`).join('');
   el.classList.add('stagger');
@@ -1243,28 +1244,38 @@ async function saveSchedules(list) {
   catch (e) { toast(e.message, 'bad', 4000); }
 }
 function addMinutes(t, m) { const [h, mi] = t.split(':').map(Number); let x = (h * 60 + mi + m + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
-function schedStart(s) { return s.ready ? addMinutes(s.ready, -(Number(s.lead) || 0)) : s.time; }
+const schedLead = (s) => (s.rounds ? Number(s.rounds) * 10 : Number(s.lead) || 0);
+function schedStart(s) { return s.ready ? addMinutes(s.ready, -schedLead(s)) : s.time; }
+const startHint = (ready, r) => `Starter kl. ${addMinutes(ready, -r * 10)} og er varm kl. ${ready}.`;
+function updateStartHints() {
+  const r = Number($('#addRounds button.on')?.dataset.r || 1);
+  $('#addStartHint').textContent = startHint($('#addTime').value || '07:00', r);
+  if ($('#schedTime').value) $('#schedStartHint').textContent = startHint($('#schedTime').value, Number($('#schedRounds').value) || 1);
+}
 function roundQuarter(t) { const [h, m] = t.split(':').map(Number); const x = Math.round((h * 60 + m) / 15) * 15 % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
 function editSchedule(id) {
   const list = data?.settings?.schedules || [];
   const s = list.find(x => x.id === id);
-  editingSchedule = s ? { ...s } : { id: 's' + Date.now().toString(36), ready: '07:00', lead: 15, days: [1, 2, 3, 4, 5], enabled: true };
+  editingSchedule = s ? { ...s } : { id: 's' + Date.now().toString(36), ready: '07:00', rounds: 1, days: [1, 2, 3, 4, 5], enabled: true };
   $('#schedTitle').textContent = s ? 'Ret planlagt start' : 'Ny planlagt start';
   $('#schedTime').value = editingSchedule.ready || editingSchedule.time;
-  $('#schedLead').value = String(editingSchedule.lead ?? 0);
+  $('#schedRounds').value = String(Number(editingSchedule.rounds) === 2 ? 2 : 1);
+  updateStartHints();
   $$('#schedDays .chip').forEach(c => c.classList.toggle('on', editingSchedule.days.includes(Number(c.dataset.d))));
   $('#schedDelete').style.display = s ? '' : 'none';
   openSheet('sched');
 }
 $$('#addDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
-$$('#addLead button').forEach(b => b.addEventListener('click', () => { $$('#addLead button').forEach(x => x.classList.toggle('on', x === b)); vibe(6); }));
+$$('#addRounds button').forEach(b => b.addEventListener('click', () => { $$('#addRounds button').forEach(x => x.classList.toggle('on', x === b)); vibe(6); updateStartHints(); }));
+['#addTime', '#schedTime', '#schedRounds'].forEach(sel => { $(sel).addEventListener('input', updateStartHints); $(sel).addEventListener('change', updateStartHints); });
+updateStartHints();
 $('#addSchedule').addEventListener('click', async (e) => {
   if (data && !data.features?.storage) { toast('Kræver lageret i Cloudflare først', 'bad', 3000); return; }
   const ready = $('#addTime').value || '07:00';
-  const lead = Number($('#addLead button.on')?.dataset.m || 0);
+  const rounds = Number($('#addRounds button.on')?.dataset.r || 1), lead = rounds * 10;
   const days = $$('#addDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
-  const s = { id: 's' + Date.now().toString(36), ready, lead, days, enabled: true, time: addMinutes(ready, -lead) };
+  const s = { id: 's' + Date.now().toString(36), ready, rounds, lead, days, enabled: true, time: addMinutes(ready, -lead) };
   const list = (data?.settings?.schedules || []).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   const btn = e.currentTarget;
   btn.classList.add('busy');
@@ -1274,10 +1285,10 @@ $('#addSchedule').addEventListener('click', async (e) => {
 $$('#schedDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
 $('#schedSave').addEventListener('click', async () => {
   const ready = $('#schedTime').value || '07:00';
-  const lead = Number($('#schedLead').value) || 0;
+  const rounds = Number($('#schedRounds').value) === 2 ? 2 : 1, lead = rounds * 10;
   const days = $$('#schedDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
-  const s = { ...editingSchedule, ready, lead, days, time: addMinutes(ready, -lead) };
+  const s = { ...editingSchedule, ready, rounds, lead, days, time: addMinutes(ready, -lead) };
   const list = (data?.settings?.schedules || []).filter(x => x.id !== s.id).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   closeSheets();
   await saveSchedules(list);

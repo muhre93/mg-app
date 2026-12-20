@@ -847,10 +847,12 @@ async function steerCharger(env, db, plan, es) {
 }
 
 // Starttid for planlagt opvarmning: "klar kl." minus forvarmning, på minuttet
+// Med "antal gange" starter den 10 min pr. gang før, så bilen er varm præcis til tiden
+const schedLead = (s) => (s.rounds ? Number(s.rounds) * 10 : Number(s.lead) || 0);
 function schedTime(s) {
   if (!s.ready) return s.time;
   const [h, m] = s.ready.split(":").map(Number);
-  const x = (((h * 60 + m - (Number(s.lead) || 0)) % 1440) + 1440) % 1440;
+  const x = (((h * 60 + m - schedLead(s)) % 1440) + 1440) % 1440;
   return String(Math.floor(x / 60)).padStart(2, "0") + ":" + String(x % 60).padStart(2, "0");
 }
 
@@ -947,7 +949,7 @@ async function tick(env, { manual = false } = {}) {
         await ensureSession(env);
         const r = await runDeparture(settings.depart);
         report.actions.push({ schedule: s.id, results: r });
-        db.lastDepart = { at: now, by: "plan", time: schedTime(s), ready: s.ready || s.time, profile: settings.depart, rounds: Number(settings.depart.rounds) || 1, results: r };
+        db.lastDepart = { at: now, by: "plan", time: schedTime(s), ready: s.ready || s.time, profile: settings.depart, rounds: Number(s.rounds) || Number(settings.depart.rounds) || 1, results: r };
         if (!r.some((x) => x.ok === true))
           await notify(env, db, settings, "heat", `heat:${s.id}:${lp.date}`, "Opvarmningen startede ikke",
             "Bilen svarede ikke på den planlagte opvarmning. Den har måske ingen mobilforbindelse. Start den selv i appen, eller vent til du sidder i bilen.");
@@ -1087,6 +1089,15 @@ async function tick(env, { manual = false } = {}) {
       if (did) report.actions.push({ easee: did });
     } catch (e) {
       report.easeeError = e.message;
+    }
+    if (es.connected && es.opMode !== 3 && db.wantSince && (!db.easeeDiag || now - db.easeeDiag.at > 10 * 60e3)) {
+      // Hvorfor giver laderen ikke strøm? Gem Easees egen forklaring, så den kan vises
+      const id = db.easeeToken?.chargerId, d = { at: now };
+      try { const o = await easee(env, db, "GET", `/state/${id}/observations?ids=31,45,47,48,96,100`); d.obs = Object.fromEntries((o?.observations || []).map((x) => [x.id, x.value])); } catch (e) { d.obsErr = e.message; }
+      try { d.settings = await easee(env, db, "GET", `/api/chargers/${id}/settings`); } catch (e) { d.setErr = e.message; }
+      try { d.plan = await easee(env, db, "GET", `/api/chargers/${id}/basic_charge_plan`); } catch (e) { d.planErr = e.status || e.message; }
+      try { d.state = await easee(env, db, "GET", `/api/chargers/${id}/state`); } catch (e) { d.stateErr = e.message; }
+      db.easeeDiag = d;
     }
     await chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore);
     db.easee = es;
