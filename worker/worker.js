@@ -647,12 +647,18 @@ async function easeeCommand(env, db, cmd) {
 }
 
 // Forbindelse til bilen: noter om bilen svarer på kommandoer, og om MG-login virker
-async function noteConn(env, patch) {
+async function noteConn(env, patch, logEntry) {
   if (!env.DATA) return;
   const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
   db.conn = { ...(db.conn || {}), ...patch };
+  if (logEntry) logCharge(db, logEntry);
   await kvPut(env, "db", db);
 }
+// Hvilken telefon trykkede (til loggen, så vi kan finde fejl)
+const devName = (request) => {
+  const ua = request.headers.get("user-agent") || "";
+  return /iPhone|iPad/.test(ua) ? "iPhone" : /Android/.test(ua) ? "Android" : /Windows|Macintosh|Linux/.test(ua) ? "computer" : "ukendt";
+};
 const isNoReply = (e) => e && (e.status === 504 || /svarede ikke|forbindelse/i.test(e.message || ""));
 
 // =====================================================================
@@ -1072,6 +1078,7 @@ async function tick(env, { manual = false } = {}) {
       plan = settings.smart.enabled
         ? { mode: "smart", hours: hoursChoice, connectedAt: now, deadline: now + hoursChoice * 3600e3, chosenBy: "standard" }
         : { mode: "off", connectedAt: now };
+      logCharge(db, { plan: "tilsluttet", mode: plan.mode, ...(plan.hours ? { hours: plan.hours } : {}) });
     }
     if (plan && es.connected && plan.mode === "smart" && !plan.done) {
       const age = plan.computedAt ? now - plan.computedAt : Infinity;
@@ -1260,24 +1267,32 @@ async function eloHours(env, from, to) {
     const a = missing[0], b = addDays(missing[missing.length - 1], 1);
     const j = await eloFetch(env, "POST", `/meterdata/gettimeseries/${a}/${b}/Hour`, { meteringPoints: { meteringPoint: [mp] } });
     const doc = j?.result?.[0]?.MyEnergyData_MarketDocument;
+    // Gem et lille udsnit af svaret, så tidsforskydning og huller kan tjekkes
+    const dbg = [];
     for (const ts of doc?.TimeSeries || []) {
       for (const period of ts.Period || []) {
         const start = Date.parse(period.timeInterval.start);
         const step = period.resolution === "PT15M" ? 15 * 60e3 : 3600e3;
+        if (dbg.length < 4) dbg.push({ interval: period.timeInterval, resolution: period.resolution, n: (period.Point || []).length, first: (period.Point || []).slice(0, 3) });
         for (const pt of period.Point || []) {
           const t = start + (Number(pt.position) - 1) * step;
           const lp = localParts(t);
           (out[lp.date] ||= Array(24).fill(null));
-          const v = Number(pt["out_Quantity.quantity"]);
-          out[lp.date][lp.h] = (out[lp.date][lp.h] || 0) + (isNaN(v) ? 0 : v);
+          const raw = pt["out_Quantity.quantity"];
+          const v = Number(raw);
+          // Manglende måling (kvalitet A02 eller ingen værdi): lad timen stå tom, så dagen hentes igen senere
+          if (raw == null || raw === "" || isNaN(v) || pt["out_Quantity.quality"] === "A02") continue;
+          out[lp.date][lp.h] = (out[lp.date][lp.h] || 0) + v;
         }
       }
     }
+    await kvPut(env, "elo:debug", { at: Date.now(), from: a, to: b, periods: dbg });
     const todayLocal = localParts(Date.now()).date;
     for (const d of missing) {
       const arr = out[d];
       if (!arr) continue;
-      const complete = arr.filter((v) => v != null).length >= 23 && d < todayLocal;
+      // Færdig først når alle timer er målt (23 eller 25 ved skift til/fra sommertid)
+      const complete = arr.filter((v) => v != null).length >= 23 && !arr.slice(0, 23).some((v) => v == null) && d < todayLocal;
       await kvPut(env, "elo:" + d, { kwh: arr, final: complete });
     }
   }
@@ -1323,12 +1338,17 @@ async function usage(env, from, to) {
     const priced = hours.filter((x) => x.cost != null);
     const cost = priced.reduce((a, x) => a + x.cost, 0);
     const pricedKwh = priced.reduce((a, x) => a + x.kwh, 0);
-    const carKwh = car ? Math.min(kwh, car.reduce((a, x) => a + (x || 0), 0)) : null;
+    // Bilens andel time for time (kan aldrig være mere end huset brugte i samme time)
+    const carMeasured = car ? car.reduce((a, x) => a + (x || 0), 0) : null;
+    const carKwh = car ? hours.reduce((a, x) => a + (x.kwh != null ? Math.min(x.kwh, x.car || 0) : 0), 0) : null;
+    const missingHours = hours.filter((x) => x.kwh == null || (x.car && x.kwh != null && x.car > x.kwh + 0.5)).map((x) => x.h);
     days.push({
       date: d, kwh: Math.round(kwh * 1000) / 1000, cost: Math.round(cost * 100) / 100,
       avg: pricedKwh ? Math.round((cost / pricedKwh) * 100) / 100 : null,
       car: carKwh != null ? Math.round(carKwh * 100) / 100 : null,
-      complete: k.filter((v) => v != null).length >= 23,
+      carMeasured: carMeasured != null ? Math.round(carMeasured * 100) / 100 : null,
+      gapHours: missingHours.length ? missingHours : undefined,
+      complete: k.filter((v) => v != null).length >= 23 && !missingHours.length,
       hours: span <= 7 ? hours.map((x) => ({ ...x, kwh: x.kwh != null ? Math.round(x.kwh * 1000) / 1000 : null, cost: x.cost != null ? Math.round(x.cost * 100) / 100 : null })) : undefined,
     });
   }
@@ -1337,6 +1357,8 @@ async function usage(env, from, to) {
     kwh: Math.round(withData.reduce((a, d) => a + d.kwh, 0) * 100) / 100,
     cost: Math.round(withData.reduce((a, d) => a + (d.cost || 0), 0) * 100) / 100,
     car: withData.some((d) => d.car != null) ? Math.round(withData.reduce((a, d) => a + (d.car || 0), 0) * 100) / 100 : null,
+    carMeasured: withData.some((d) => d.carMeasured != null) ? Math.round(withData.reduce((a, d) => a + (d.carMeasured || 0), 0) * 100) / 100 : null,
+    gapDays: withData.filter((d) => d.gapHours).map((d) => d.date),
     days: withData.length,
   };
   totals.avg = totals.kwh ? Math.round((totals.cost / totals.kwh) * 100) / 100 : null;
@@ -1468,13 +1490,16 @@ export default {
         const fn = COMMANDS[body.cmd];
         if (!fn) return json({ ok: false, error: `Ukendt kommando: ${body.cmd}` }, 400);
         let result;
+        const entry = { app: body.cmd, by: devName(request), ...(body.percent != null ? { pct: Number(body.percent) } : {}) };
         try { result = await withSession(env, () => fn(body, {})); }
         catch (e) {
-          if (isNoReply(e)) await noteConn(env, { noReply: Date.now(), noReplyCmd: body.cmd });
-          if (e.status === 401) await noteConn(env, { loginError: Date.now() });
+          const err = { ...entry, error: e.message };
+          if (isNoReply(e)) await noteConn(env, { noReply: Date.now(), noReplyCmd: body.cmd }, err);
+          else if (e.status === 401) await noteConn(env, { loginError: Date.now() }, err);
+          else await noteConn(env, {}, err);
           throw e;
         }
-        await noteConn(env, { okAt: Date.now() });
+        await noteConn(env, { okAt: Date.now() }, entry);
         if (result?.failureType) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${result.failureType})` }, 502);
         if (body.cmd === "charge_limit" && env.DATA) await kvPut(env, "limitOverride", { pct: Number(body.percent), at: Date.now() });
         return json({ ok: true, cmd: body.cmd });
@@ -1488,6 +1513,7 @@ export default {
         const results = await withSession(env, () => (stopping ? stopDeparture(profile) : runDeparture(profile)));
         if (env.DATA) {
           db.lastDepart = stopping ? { ...(db.lastDepart || {}), stoppedAt: Date.now() } : { at: Date.now(), by: "app", profile, rounds: Number(profile.rounds) || 1, results };
+          logCharge(db, { app: stopping ? "opvarmning stop" : "opvarmning", ...(stopping ? {} : { rounds: Number(profile.rounds) || 1 }), by: devName(request), ok: results.filter((r) => r.ok === true).length + "/" + results.length });
           await kvPut(env, "db", db);
         }
         const failed = results.filter((r) => r.ok === false);
@@ -1576,6 +1602,7 @@ export default {
         } catch (e) {
           db.easeeError = { at: now, msg: e.message };
         }
+        logCharge(db, { app: "plan", mode: plan.mode, ...(plan.hours ? { hours: plan.hours } : {}), by: devName(request) });
         await kvPut(env, "plan", plan);
         await kvPut(env, "db", db);
         return json({ ok: true, plan, easee: es });

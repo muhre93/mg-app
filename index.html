@@ -1787,7 +1787,8 @@ function renderUsage() {
     const pct = Math.round(t.car / t.kwh * 100);
     $('#ovCar').textContent = `${fmt(t.car, 1)} kWh · ${pct} %`;
     $('#ovCarBar').style.width = pct + '%';
-    $('#ovCarSub').textContent = `Resten af huset brugte ${fmt(t.kwh - t.car, 1)} kWh.`;
+    $('#ovCarSub').textContent = `Resten af huset brugte ${fmt(t.kwh - t.car, 1)} kWh.` +
+      (t.carMeasured != null && t.carMeasured - t.car > 0.5 ? ` Easee målte ${fmt(t.carMeasured, 1)} kWh til bilen, men elmåleren mangler timer (${(t.gapDays || []).map(dLong).join(', ')}), så resten kommer med, når Eloverblik har dem.` : '');
     $('#ovCarCard').style.display = '';
   } else {
     $('#ovCar').textContent = '–'; $('#ovCarBar').style.width = '0';
@@ -1796,7 +1797,7 @@ function renderUsage() {
   // dag for dag
   $('#ovDays').innerHTML = (r.days || []).slice().reverse().map((d, i) => `<div class="li" style="--i:${i}">
       <div class="ic"><i class="ti ti-calendar"></i></div>
-      <div><div class="t">${dLong(d.date)}</div><div class="s">${d.kwh == null ? 'ingen data endnu' : (d.avg != null ? kr(d.avg) + ' kr/kWh' : '') + (d.car ? ` · bilen ${fmt(d.car, 1)} kWh` : '') + (d.complete === false ? ' · ufuldstændig' : '')}</div></div>
+      <div><div class="t">${dLong(d.date)}</div><div class="s">${d.kwh == null ? 'ingen data endnu' : (d.avg != null ? kr(d.avg) + ' kr/kWh' : '') + (d.car ? ` · bilen ${fmt(d.car, 1)} kWh` : '') + (d.gapHours ? ` · måler mangler kl. ${d.gapHours.map(h => String(h).padStart(2, '0')).join(', ')}` : d.complete === false ? ' · ufuldstændig' : '')}</div></div>
       <div class="rv">${d.kwh != null ? fmt(d.kwh, 1) + ' kWh' : '–'}<small>${d.cost != null ? kr(d.cost) + ' kr' : ''}</small></div></div>`).join('');
   $('#ovDays').classList.add('stagger');
   // i dag
