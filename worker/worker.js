@@ -487,7 +487,10 @@ const priceAt = (hours, ms) => hours.find((h) => ms >= h.t && ms < h.end)?.price
 // =====================================================================
 function buildPlan({ now, deadline, needKwh, kw, hours }) {
   const usable = hours.filter((h) => h.end > now && h.t < deadline).map((h) => {
-    const start = Math.max(h.t, Math.ceil(now / QUARTER) * QUARTER);
+    // Det igangværende kvarter tæller med, hvis vi er i starten af det (planen genberegnes typisk lige efter hel time,
+    // og ellers ville laderen holde pause i hver times første kvarter)
+    const qNow = Math.floor(now / QUARTER) * QUARTER;
+    const start = Math.max(h.t, now - qNow < 5 * 60e3 ? qNow : qNow + QUARTER);
     const end = Math.min(h.end, deadline);
     return { ...h, start, end, len: Math.max(0, end - start) / 3600e3 };
   }).filter((h) => h.len > 0);
@@ -545,7 +548,8 @@ async function recomputePlan(env, plan, settings, db, status) {
   const ovValid = ov && Date.now() - ov.at < 24 * 3600e3 && !(status?.statusTime && status.statusTime > ov.at + 60e3);
   const target = (ovValid ? ov.pct : null) || status?.targetSoc || Number(settings.homeLimit) || 80;
   const cap = Number(settings.capKwh) || 0;
-  const kw = Number(settings.kw) || 11;
+  // Brug laderens målte effekt, hvis den er lavere end indstillingen (fx 10,2 kW i stedet for 11)
+  const kw = Math.min(Number(settings.kw) || 11, db.kwMeasured > 3 ? db.kwMeasured : Infinity);
   const now = Date.now();
   if (!cap || soc == null || !hours.length) {
     return { ...plan, slots: [], note: !cap ? "Mangler batteristørrelse i indstillinger" : "Mangler batteri-% eller elpriser", soc, target };
@@ -757,7 +761,7 @@ async function notify(env, db, settings, type, key, title, body) {
   for (const k of Object.keys(sent)) if (Date.now() - sent[k] > 7 * 86400e3) delete sent[k];
   try {
     const r = await sendPush(env, { title, body, tag: type, url: "./" });
-    logCharge(db, { push: key, n: r.length });
+    logCharge(db, { push: key, n: r.length, res: r.map((x) => x.status || x.error) });
   } catch (e) {
     console.log("push fejl:", e.message);
   }
@@ -1051,8 +1055,19 @@ async function tick(env, { manual = false } = {}) {
     if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null) {
       const deltaAll = Math.max(0, es.lifetimeKwh - prev.lifetimeKwh);
       if (deltaAll > 0.01 && deltaAll < 50) {
-        const winStart = db.lifeAt && db.lifeAt < prev.at && now - db.lifeAt < 3 * 3600e3 ? db.lifeAt : prev.at;
+        // Vinduet går fra sidste gang tælleren ændrede sig; strømmen fordeles efter den målte effekt i vinduet
+        const winStart = db.lifeAt && db.lifeAt <= prev.at && now - db.lifeAt < 12 * 3600e3 ? db.lifeAt : prev.at;
         db.lifeAt = now;
+        // Easee opdaterer tælleren op til en time for sent. Kommer der strøm efter at opladningen er gemt,
+        // hører den til samme opladning (samme gang stikket var i), og lægges til den i stedet for at blive en ny.
+        const s0 = db.sessions[0];
+        if (!db.session && s0 && !s0.type && s0.end > winStart - 30 * 60e3 && !(db.plugAt > s0.end)) {
+          db.sessions.shift();
+          db.session = { start: s0.start, kwh: s0.kwh, cost: s0.cost, socStart: s0.socStart, unpriced: 0, last: s0.end,
+            parts: (s0.parts || []).map((x) => ({ ...x })), kw: s0.kw || [], reopened: true };
+          const mk0 = localParts(s0.start).date.slice(0, 7);
+          if (db.months[mk0]?.sessions) db.months[mk0].sessions -= 1;
+        }
         for (const seg of splitByPower(db.kwLog || [], winStart, now, deltaAll)) {
         const delta = seg.kwh;
         const mid = seg.from + (seg.to - seg.from) / 2;
@@ -1077,9 +1092,8 @@ async function tick(env, { manual = false } = {}) {
         await addCarEnergy(env, seg.from, seg.to, delta);
         }
       }
-    } else if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null && es.lifetimeKwh === prev.lifetimeKwh && !(es.powerKw > 0.3) && !(prev.powerKw > 0.3)) {
-      db.lifeAt = now; // intet trukket siden sidst: næste ændring hører til tiden herefter
-    }
+    } else if (!db.lifeAt && es.lifetimeKwh != null) db.lifeAt = now;
+    if (es.opMode === 3 && es.powerKw > 3) db.kwMeasured = Math.round(es.powerKw * 100) / 100;
     // Ladeeffekt hvert kvarter (kW), så forløbet kan vises som kurve
     if (db.session && es.connected && es.powerKw != null) {
       const sm = (db.session.kw ||= []);
@@ -1093,6 +1107,7 @@ async function tick(env, { manual = false } = {}) {
       plan = settings.smart.enabled
         ? { mode: "smart", hours: hoursChoice, connectedAt: now, deadline: now + hoursChoice * 3600e3, chosenBy: "standard" }
         : { mode: "off", connectedAt: now };
+      db.plugAt = now;
       logCharge(db, { plan: "tilsluttet", mode: plan.mode, ...(plan.hours ? { hours: plan.hours } : {}) });
     }
     if (plan && es.connected && plan.mode === "smart" && !plan.done) {
