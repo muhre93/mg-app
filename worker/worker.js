@@ -1,5 +1,5 @@
 // MG-app Worker (v3)
-// Taler med MG iSMART (Europa) og Easee på vegne af appen, og kører selv hvert kvarter:
+// Taler med MG iSMART (Europa) og Easee på vegne af appen, og kører selv i baggrunden:
 // planlagt klima, turlog, smart opladning efter elprisen og ladestatistik.
 // MG-delen er bygget efter open source-projektet SAIC-iSmart-API (saic-python-client-ng).
 // Uofficielt – MG kan ændre deres API.
@@ -7,7 +7,7 @@
 // Opsætning i Cloudflare:
 //   Secrets:  MG_USER, MG_PASS, ACCESS_KEY, EASEE_USER, EASEE_PASS, ELOVERBLIK_TOKEN (+ valgfri ELOVERBLIK_MP)
 //   KV:       binding "DATA" -> namespace MG_DATA
-//   Cron:     */15 * * * *
+//   Cron:     * * * * *   (fuld kørsel hvert kvarter, let tjek af laderen hvert minut)
 //
 // Endpoints (alle kræver headeren x-access-key, eller ?key= for GET):
 //   GET  /api/status    seneste kendte bilstatus (vækker ikke bilen)
@@ -295,6 +295,8 @@ function withLastGood(status, lastGood) {
 async function rememberGood(env, status) {
   if (!env.DATA || !status?.trusted) return;
   const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  // Samme status som sidst: skriv ikke igen (appen spørger op til hvert 20. sekund, og hver skrivning kan overhale kvarterskørslen)
+  if (db.lastGood && status.statusTime && db.lastGood.statusTime === status.statusTime) return;
   db.lastGood = { ...status, savedAt: Date.now() };
   await kvPut(env, "db", db);
 }
@@ -356,8 +358,20 @@ const COMMANDS = {
   },
 };
 
+// Ét trin i opvarmningen. Afviser MG login (fx fordi MG-appen har logget ind imens), logges der ind igen og trinnet prøves én gang til
+async function runStep(env, cmd, body, opts) {
+  try {
+    return await COMMANDS[cmd](body, opts);
+  } catch (e) {
+    if (e.status !== 401 || !env) throw e;
+    session = { token: null, expires: 0, vin: null, vinHash: null, car: null };
+    await ensureSession(env);
+    return COMMANDS[cmd](body, opts);
+  }
+}
+
 // "Klar til afgang": kører de valgte trin efter hinanden. Fejl i ét trin stopper ikke resten.
-async function runDeparture(profile) {
+async function runDeparture(env, profile) {
   const p = { ...DEFAULT_SETTINGS.depart, ...(profile || {}) };
   const fast = { maxPolls: 4, delayMs: 2000 };
   const steps = [];
@@ -371,7 +385,7 @@ async function runDeparture(profile) {
   const results = [];
   for (const [cmd, body] of steps) {
     try {
-      const r = await COMMANDS[cmd](body, fast);
+      const r = await runStep(env, cmd, body, fast);
       results.push({ cmd, ok: !r?.failureType });
     } catch (e) {
       // Et timeout betyder ofte bare, at bilen ikke nåede at bekræfte i tide
@@ -382,7 +396,7 @@ async function runDeparture(profile) {
 }
 
 // Stopper opvarmningen: klima, og de ekstra trin der var valgt
-async function stopDeparture(profile) {
+async function stopDeparture(env, profile) {
   const p = { ...DEFAULT_SETTINGS.depart, ...(profile || {}) };
   const fast = { maxPolls: 4, delayMs: 2000 };
   const steps = [["climate_stop", {}]];
@@ -393,7 +407,7 @@ async function stopDeparture(profile) {
   if (p.batteryHeat) steps.push(["battery_heat", { on: false }]);
   const results = [];
   for (const [cmd, body] of steps) {
-    try { await COMMANDS[cmd](body, fast); results.push({ cmd, ok: true }); }
+    try { await runStep(env, cmd, body, fast); results.push({ cmd, ok: true }); }
     catch (e) { results.push({ cmd, ok: e.status === 504 ? null : false, error: e.message }); }
   }
   return results;
@@ -464,9 +478,14 @@ async function getPrices(env, settings, db) {
   if (db.prices && db.prices.key === key && Date.now() - db.prices.at < 3 * 3600e3) return db.prices.hours;
   const q = new URLSearchParams({ area: settings.area || "DK1", mode });
   if (mode === "net_inkl_alt") q.set("gln", settings.gln);
-  const res = await fetch("https://elpriser.org/api/forecast?" + q);
-  if (!res.ok) return db.prices?.hours || [];
-  const j = await res.json();
+  let j;
+  try {
+    const res = await fetch("https://elpriser.org/api/forecast?" + q);
+    if (!res.ok) return db.prices?.hours || [];
+    j = await res.json();
+  } catch {
+    return db.prices?.hours || []; // elpriser.org nede: brug de sidst hentede, så resten af kørslen fortsætter
+  }
   const add = ((Number(settings.supplierOre) || 0) / 100) * 1.25;
   const hours = [];
   for (const d of j.days || []) {
@@ -537,7 +556,23 @@ function buildPlan({ now, deadline, needKwh, kw, hours }) {
     } else slots.push({ start: p.start, end: p.end, kwh, cost: kwh * p.price });
   }
   const avg = usable.length ? usable.reduce((a, b) => a + b.price, 0) / usable.length : null;
-  return { slots, short: needH > 0.01, estCost: slots.reduce((a, s) => a + s.cost, 0), avgPrice: avg };
+  // Til sammenligning: samme antal kvarterer, men fra nu af uden pauser
+  let left = slots.reduce((a, x) => a + (x.end - x.start), 0) / 3600e3, nowCost = 0;
+  for (const h of [...usable].sort((a, b) => a.start - b.start)) {
+    const u = Math.min(h.len, left);
+    if (u <= 0) break;
+    nowCost += u * kw * h.price;
+    left -= u;
+  }
+  return { slots, nowCost, short: needH > 0.01, estCost: slots.reduce((a, s) => a + s.cost, 0), avgPrice: avg };
+}
+
+// Laderen bruger mere strøm, end batteriet får (tab i lader, kabel og bil). Forholdet læres af de seneste opladninger.
+function chargeFactor(db, cap) {
+  const rs = (db.sessions || []).filter((x) => x.type !== "ude" && x.socStart != null && x.socEnd != null && x.socEnd - x.socStart >= 15 && x.kwh > 0)
+    .slice(0, 5).map((x) => x.kwh / (((x.socEnd - x.socStart) / 100) * cap)).filter((v) => v > 0.8 && v < 1.6).sort((a, b) => a - b);
+  const mid = rs.length ? (rs[Math.floor((rs.length - 1) / 2)] + rs[Math.ceil((rs.length - 1) / 2)]) / 2 : 1.12;
+  return Math.round(Math.min(1.35, Math.max(1, mid)) * 1000) / 1000;
 }
 
 async function recomputePlan(env, plan, settings, db, status) {
@@ -554,7 +589,8 @@ async function recomputePlan(env, plan, settings, db, status) {
   if (!cap || soc == null || !hours.length) {
     return { ...plan, slots: [], note: !cap ? "Mangler batteristørrelse i indstillinger" : "Mangler batteri-% eller elpriser", soc, target };
   }
-  const needKwh = Math.max(0, ((target - soc) / 100) * cap);
+  const factor = chargeFactor(db, cap);
+  const needKwh = Math.max(0, ((target - soc) / 100) * cap * factor);
   const built = buildPlan({ now, deadline: plan.deadline, needKwh, kw, hours });
   return { ...plan, ...built, soc, target, needKwh, computedAt: now, note: null };
 }
@@ -564,6 +600,7 @@ async function recomputePlan(env, plan, settings, db, status) {
 // =====================================================================
 const OPMODE = { 0: "offline", 1: "frakoblet", 2: "venter på start", 3: "lader", 4: "færdig", 5: "fejl", 6: "klar (pause)", 7: "venter på godkendelse", 8: "afslutter" };
 const CONNECTED = [2, 3, 4, 6, 7];
+const UNSURE = [0, 5, 8]; // offline, fejl, afslutter: siger ikke noget om stikket, så behold det sidst kendte
 
 async function easeeAuth(env, db) {
   if (!env.EASEE_USER || !env.EASEE_PASS) return null;
@@ -634,7 +671,7 @@ async function easeeState(env, db) {
     name: db.easeeName || null,
     opMode: st.chargerOpMode,
     opText: OPMODE[st.chargerOpMode] || `ukendt (${st.chargerOpMode})`,
-    connected: CONNECTED.includes(st.chargerOpMode),
+    connected: UNSURE.includes(st.chargerOpMode) ? Boolean(db.easee?.connected) : CONNECTED.includes(st.chargerOpMode),
     powerKw: Math.round((st.totalPower || 0) * 100) / 100,
     sessionKwh: Math.round((st.sessionEnergy || 0) * 100) / 100,
     lifetimeKwh: st.lifetimeEnergy ?? null,
@@ -762,6 +799,8 @@ async function notify(env, db, settings, type, key, title, body) {
   try {
     const r = await sendPush(env, { title, body, tag: type, url: "./" });
     logCharge(db, { push: key, n: r.length, res: r.map((x) => x.status || x.error) });
+    // Nåede ingen telefon: glem nøglen, så den prøves igen ved næste kørsel
+    if (r.length && !r.some((x) => x.status >= 200 && x.status < 300)) delete sent[key];
   } catch (e) {
     console.log("push fejl:", e.message);
   }
@@ -782,7 +821,7 @@ async function chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore)
   }
   const soc = status?.soc ?? db.lastGood?.soc ?? null;
   const socTxt = soc != null ? ` (${Math.round(soc)} %)` : "";
-  if (es.connected && es.opMode !== 3 && db.wantSince && now - db.wantSince > 25 * 60e3) {
+  if (es.connected && es.opMode !== 3 && !UNSURE.includes(es.opMode) && db.wantSince && now - db.wantSince > 25 * 60e3) {
     const offline = db.conn?.noReply && db.conn.noReply > db.wantSince;
     await notify(env, db, settings, "stuck", `stuck:${db.wantSince}`, "Bilen lader ikke",
       `Laderen er klar, men bilen tager ikke strøm${socTxt}.` + (offline ? " Bilen svarer heller ikke MG, så den har måske ingen forbindelse." : "") +
@@ -801,10 +840,24 @@ async function chargeAlerts(env, db, settings, plan, es, status, lp, sessBefore)
   }
   const s0 = db.sessions[0];
   if (s0 && s0.start !== sessBefore && s0.type !== "ude") {
-    const kr = s0.cost != null ? `${s0.cost.toFixed(2).replace(".", ",")} kr` : "";
+    // Easees tæller kommer op til en time bagefter, så læg den målte effekt siden sidste tælling til
+    const late = pendingKwh(db, now), price = priceAt(db.prices?.hours || [], s0.end);
+    const kwh = (s0.kwh || 0) + late, cost = (s0.cost || 0) + late * (price || 0), ca = late > 0.3 ? "ca. " : "";
+    const kr = s0.cost != null ? `${ca}${cost.toFixed(2).replace(".", ",")} kr` : "";
     await notify(env, db, settings, "done", `done:${s0.start}`, "Opladning færdig",
-      `${(s0.kwh || 0).toFixed(1).replace(".", ",")} kWh${kr ? " for " + kr : ""}${socTxt}.`);
+      `${ca}${kwh.toFixed(1).replace(".", ",")} kWh${kr ? " for " + kr : ""}${socTxt}.`);
   }
+}
+
+// kWh trukket siden Easees tæller sidst ændrede sig, regnet ud fra den målte effekt
+function pendingKwh(db, now) {
+  const kl = db.kwLog || [], from = db.lifeAt || now;
+  let sum = 0;
+  for (let i = 0; i < kl.length; i++) {
+    const a = Math.max(from, kl[i][0]), b = i + 1 < kl.length ? kl[i + 1][0] : now;
+    if (b > a) sum += (kl[i][1] * (b - a)) / 3600e3;
+  }
+  return sum;
 }
 
 // Lille log over laderens tilstand og kommandoer (3 døgn), så fejl kan findes bagefter
@@ -814,16 +867,22 @@ function logCharge(db, e) {
   db.clog = db.clog.filter((x) => now - x.t < 3 * 86400e3).slice(-400);
 }
 
+// "Færdig" fra laderen betyder kun, at bilen ikke vil have mere lige nu. Tæt på grænsen (bilens % kan være op til en time gammel) er den fuld;
+// langt fra den er noget galt, og så skal der prøves igen.
+const nearFull = (status, target) => status?.soc == null || !target || status.soc >= target - 12;
+
 // Får laderen til at følge planen. Returnerer hvad der blev gjort.
 async function steerCharger(env, db, plan, es) {
-  if (!es || !es.connected || !plan) return null;
+  if (!es || !es.connected || !plan || UNSURE.includes(es.opMode)) return null;
   const now = Date.now();
   let want;
-  if (plan.mode === "now") want = true;
-  else if (plan.mode === "stop") want = false; // stoppet fra appen: hold laderen på pause
+  if (plan.mode === "now") {
+    if (plan.done) { db.wantSince = null; return null; }
+    want = true;
+  } else if (plan.mode === "stop") want = false; // stoppet fra appen: hold laderen på pause
   else if (plan.mode === "off") return null; // Easee bestemmer selv
   else if (plan.mode === "smart") {
-    if (plan.done) return null;
+    if (plan.done) { db.wantSince = null; return null; }
     // Sikkerhed: er der ikke tid nok tilbage (eller er fristen passeret), så lad bare
     if (plan.short && plan.needKwh > 0.3) want = true;
     else if (!plan.slots?.length) return null; // ingen plan endnu: lad Easee være
@@ -891,11 +950,11 @@ async function quickCheck(env) {
   }
   // 2. omgang opvarmning: bilen slukker selv efter ca. 10 min, så start igen én gang
   const ld = db0.lastDepart;
-  if (ld && ld.at && (ld.rounds || 1) >= 2 && !ld.stoppedAt && !ld.repeatedAt && !ld.error && now0 - ld.at >= 10 * 60e3 && now0 - ld.at < 14 * 60e3) {
+  if (ld && ld.at && (ld.rounds || 1) >= 2 && !ld.stoppedAt && !ld.repeatedAt && !ld.error && !(ld.by === "app" && ld.results?.length && ld.results.every((x) => x.ok === false)) && now0 - ld.at >= 10 * 60e3 && now0 - ld.at < 14 * 60e3) {
     ld.repeatedAt = now0;
     await kvPut(env, "db", db0); // marker først, så den ikke starter to gange
     let r;
-    try { r = await withSession(env, () => runDeparture(ld.profile || settings.depart)); }
+    try { r = await withSession(env, () => runDeparture(env, ld.profile || settings.depart)); }
     catch (e) { r = [{ cmd: "repeat", ok: false, error: e.message }]; }
     const cur = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
     if (cur.lastDepart && cur.lastDepart.at === ld.at) { cur.lastDepart.repeatedAt = now0; cur.lastDepart.results2 = r; await kvPut(env, "db", cur); }
@@ -910,11 +969,11 @@ async function quickCheck(env) {
   const justConnected = es.connected && (!prev || !prev.connected);
   let offPlan = false;
   // Skal den lade nu, men gør det ikke? Så tag affære med det samme i stedet for at vente på næste kvarter
-  if (!justConnected && es.connected && es.opMode !== 3 && es.opMode !== 4) {
+  if (!justConnected && es.connected && es.opMode !== 3 && es.opMode !== 4 && !UNSURE.includes(es.opMode)) {
     const plan = await kvGet(env, "plan", null);
     const now = Date.now();
     let want = false;
-    if (plan?.mode === "now") want = true;
+    if (plan?.mode === "now") want = !plan.done;
     else if (plan?.mode === "smart" && !plan.done) {
       if (plan.short && plan.needKwh > 0.3) want = true;
       else if (plan.slots?.length) want = plan.slots.some((x) => now >= x.start - 60e3 && now < x.end);
@@ -934,7 +993,7 @@ async function quickCheck(env) {
     // har vi lige selv sendt en kommando, så giv den tid
     if (db.lastEaseeCmd && now - db.lastEaseeCmd.at < 4 * 60e3) offPlan = false;
   }
-  const startedNow = es.opMode === 3 && prev && prev.opMode !== 3;
+  const startedNow = prev && prev.opMode !== es.opMode; // startet, stoppet eller færdig: opdater med det samme
   if (justConnected || offPlan || startedNow) {
     await tick(env);
     return;
@@ -950,11 +1009,21 @@ async function quickCheck(env) {
 // =====================================================================
 // Kvarterskørsel: planlagt klima, turlog, energi og smart opladning
 // =====================================================================
+// Forbrug på en tur ud fra batteriprocenten
+function tripUse(km, soc0, soc1, settings) {
+  const used = soc0 != null && soc1 != null ? Math.max(0, soc0 - soc1) : null;
+  const cap = Number(settings.capKwh) || 0;
+  const kwh = used != null && cap ? Math.round((used / 100) * cap * 10) / 10 : null;
+  return { socStart: soc0, socEnd: soc1, usedPct: used != null ? Math.round(used * 10) / 10 : null, kwh,
+    kwhPer100: kwh != null && km > 1 && kwh > 0 ? Math.round((kwh / km) * 1000) / 10 : null };
+}
+
 async function tick(env, { manual = false } = {}) {
   const now = Date.now();
   const settings = await getSettings(env);
-  const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+  let db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
   let plan = await kvGet(env, "plan", null);
+  const planBefore = JSON.stringify(plan);
   const report = { at: now, actions: [] };
   const lp = localParts(now);
 
@@ -966,9 +1035,10 @@ async function tick(env, { manual = false } = {}) {
     const firedKey = `${s.id}`;
     if (now >= due - 30e3 && now - due < 20 * 60e3 && db.fired[firedKey] !== lp.date) {
       db.fired[firedKey] = lp.date;
+      await kvPut(env, "db", db); // gem først: opvarmningen kan tage et minut, og næste minut-tjek må ikke starte den igen
       try {
         await ensureSession(env);
-        const r = await runDeparture(settings.depart);
+        const r = await runDeparture(env, settings.depart);
         report.actions.push({ schedule: s.id, results: r });
         db.lastDepart = { at: now, by: "plan", time: schedTime(s), ready: s.ready || s.time, profile: settings.depart, rounds: Number(s.rounds) || Number(settings.depart.rounds) || 1, results: r };
         if (!r.some((x) => x.ok === true))
@@ -979,6 +1049,9 @@ async function tick(env, { manual = false } = {}) {
         await notify(env, db, settings, "heat", `heat:${s.id}:${lp.date}`, "Opvarmningen startede ikke",
           `${e.message}. Start den selv i appen, eller vent til du sidder i bilen.`);
       }
+      // Andre kan have skrevet imens (fx et tryk i appen): behold deres ændringer
+      const fresh = await kvGet(env, "db", null);
+      if (fresh) db = { ...emptyDb(), ...fresh, fired: db.fired, lastDepart: db.lastDepart, pushed: { ...(fresh.pushed || {}), ...(db.pushed || {}) }, clog: db.clog };
     }
   }
 
@@ -1001,6 +1074,12 @@ async function tick(env, { manual = false } = {}) {
     const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
     if (status.interiorTemp != null) db.lastInterior = { c: status.interiorTemp, t: status.statusTime || now };
     const last = db.last;
+    // Bilen melder tit kilometer før batteri. Falder batteriet uden nye kilometer, hører forbruget til den seneste tur.
+    const t0 = db.trips[0];
+    if (last && !db.trip && t0 && !db.easee?.connected && last.soc != null && status.soc != null && status.soc < last.soc - 0.05
+      && Math.abs(last.km - (t0.km1 ?? last.km)) < 0.05 && t0.socEnd === last.soc && now - t0.end < 24 * 3600e3 && last.soc - status.soc < 60)
+      Object.assign(t0, tripUse(t0.km, t0.socStart, status.soc, settings));
+    if (db.trip && last && status.mileageKm <= last.km + 0.05 && status.soc != null && status.soc < db.trip.soc1) db.trip.soc1 = status.soc;
     if (last && status.mileageKm > last.km + 0.05) {
       // Bilen har kørt siden sidst: start eller forlæng en tur
       if (!db.trip) db.trip = { start: last.st || last.t, km0: last.km, soc0: last.soc };
@@ -1012,14 +1091,9 @@ async function tick(env, { manual = false } = {}) {
       db.trip.idle = (db.trip.idle || 0) + 1;
       if (db.trip.idle >= 2) {
         const km = Math.round((db.trip.km1 - db.trip.km0) * 10) / 10;
-        const used = db.trip.soc0 != null && db.trip.soc1 != null ? db.trip.soc0 - db.trip.soc1 : null;
-        const cap = Number(settings.capKwh) || 0;
-        const kwh = used != null && cap ? Math.round(((used / 100) * cap) * 10) / 10 : null;
         if (km >= 0.3) {
           db.trips.unshift({
-            start: db.trip.start, end: db.trip.end, km, socStart: db.trip.soc0, socEnd: db.trip.soc1,
-            usedPct: used != null ? Math.round(used * 10) / 10 : null, kwh,
-            kwhPer100: kwh != null && km > 1 && kwh > 0 ? Math.round((kwh / km) * 1000) / 10 : null,
+            start: db.trip.start, end: db.trip.end, km, km1: db.trip.km1, ...tripUse(km, db.trip.soc0, db.trip.soc1, settings),
           });
           db.trips = db.trips.slice(0, 60);
         }
@@ -1054,21 +1128,22 @@ async function tick(env, { manual = false } = {}) {
     // Energi siden tælleren sidst ændrede sig, prissat time for time
     if (prev && es.lifetimeKwh != null && prev.lifetimeKwh != null) {
       const deltaAll = Math.max(0, es.lifetimeKwh - prev.lifetimeKwh);
-      if (deltaAll > 0.01 && deltaAll < 50) {
+      if (deltaAll > 0.01 && deltaAll < 120) {
         // Vinduet går fra sidste gang tælleren ændrede sig; strømmen fordeles efter den målte effekt i vinduet
         const winStart = db.lifeAt && db.lifeAt <= prev.at && now - db.lifeAt < 12 * 3600e3 ? db.lifeAt : prev.at;
         db.lifeAt = now;
         // Easee opdaterer tælleren op til en time for sent. Kommer der strøm efter at opladningen er gemt,
         // hører den til samme opladning (samme gang stikket var i), og lægges til den i stedet for at blive en ny.
-        const s0 = db.sessions[0];
-        if (!db.session && s0 && !s0.type && s0.end > winStart - 30 * 60e3 && !(db.plugAt > s0.end)) {
-          db.sessions.shift();
-          db.session = { start: s0.start, kwh: s0.kwh, cost: s0.cost, socStart: s0.socStart, unpriced: 0, last: s0.end,
+        const segs = splitByPower(db.kwLog || [], winStart, now, deltaAll);
+        const s0 = db.sessions.find((x) => !x.type);
+        if (!db.session && s0 && segs[0].from - s0.end < 75 * 60e3 && !(db.plugAt > s0.end)) {
+          db.sessions.splice(db.sessions.indexOf(s0), 1);
+          db.session = { start: s0.start, kwh: s0.kwh, cost: s0.cost, socStart: s0.socStart, unpriced: 0, last: s0.end, endAt: s0.end,
             parts: (s0.parts || []).map((x) => ({ ...x })), kw: s0.kw || [], reopened: true };
           const mk0 = localParts(s0.start).date.slice(0, 7);
           if (db.months[mk0]?.sessions) db.months[mk0].sessions -= 1;
         }
-        for (const seg of splitByPower(db.kwLog || [], winStart, now, deltaAll)) {
+        for (const seg of segs) {
         const delta = seg.kwh;
         const mid = seg.from + (seg.to - seg.from) / 2;
         const price = priceAt(hours, mid);
@@ -1077,6 +1152,7 @@ async function tick(env, { manual = false } = {}) {
         if (price != null) db.session.cost += delta * price;
         else db.session.unpriced += delta;
         db.session.last = now;
+        db.session.endAt = Math.max(db.session.endAt || 0, seg.to);
         // time for time (dansk tid), så forløbet kan vises bagefter
         const lp = localParts(mid), hk = localToUtc(lp.y, lp.m, lp.d, lp.h);
         const parts = (db.session.parts ||= []);
@@ -1093,7 +1169,8 @@ async function tick(env, { manual = false } = {}) {
         }
       }
     } else if (!db.lifeAt && es.lifetimeKwh != null) db.lifeAt = now;
-    if (es.opMode === 3 && es.powerKw > 3) db.kwMeasured = Math.round(es.powerKw * 100) / 100;
+    // Højeste effekt i denne opladning (sidst på ladningen falder den, og det må ikke bruges til næste plan)
+    if (es.opMode === 3) { const top = Math.max(0, ...(db.kwLog || []).map((x) => x[1])); if (top > 3) db.kwMeasured = top; }
     // Ladeeffekt hvert kvarter (kW), så forløbet kan vises som kurve
     if (db.session && es.connected && es.powerKw != null) {
       const sm = (db.session.kw ||= []);
@@ -1104,7 +1181,11 @@ async function tick(env, { manual = false } = {}) {
     const justConnected = es.connected && (!prev || !prev.connected);
     if (justConnected) {
       const hoursChoice = settings.smart.defaultHours || 12;
-      plan = settings.smart.enabled
+      // Har man valgt i appen, før Workeren opdagede stikket, gælder det valg
+      const mine = plan?.chosenBy === "app" && now - plan.connectedAt < (plan.mode === "stop" ? 5 * 60e3 : 12 * 3600e3) ? plan : null;
+      plan = mine
+        ? { mode: mine.mode, connectedAt: now, chosenBy: "app", ...(mine.mode === "smart" ? { hours: mine.hours, deadline: now + mine.hours * 3600e3 } : {}) }
+        : settings.smart.enabled
         ? { mode: "smart", hours: hoursChoice, connectedAt: now, deadline: now + hoursChoice * 3600e3, chosenBy: "standard" }
         : { mode: "off", connectedAt: now };
       db.plugAt = now;
@@ -1113,8 +1194,10 @@ async function tick(env, { manual = false } = {}) {
     if (plan && es.connected && plan.mode === "smart" && !plan.done) {
       const age = plan.computedAt ? now - plan.computedAt : Infinity;
       if (justConnected || age > 55 * 60e3) plan = await recomputePlan(env, plan, settings, db, status);
-      if (es.opMode === 4 || (status?.soc != null && plan.target && status.soc >= plan.target)) plan.done = true;
+      if ((es.opMode === 4 && nearFull(status, plan.target)) || (status?.soc != null && plan.target && status.soc >= plan.target)) plan.done = true;
     }
+    // "Lad nu" er også færdig, når bilen er fuld – ellers bliver laderen ved med at prøve, og der kommer falsk alarm
+    if (plan && es.connected && plan.mode === "now" && !plan.done && es.opMode === 4 && nearFull(status, status?.targetSoc)) plan.done = true;
     // Opladning færdig (bilen fuld, eller ingen strøm i lang tid) eller bil koblet fra: gem opladningen
     const unplugged = !es.connected && prev?.connected;
     var sessBefore = db.sessions[0]?.start;
@@ -1164,7 +1247,7 @@ async function tick(env, { manual = false } = {}) {
 
   db.lastTick = report;
   await kvPut(env, "db", db);
-  await kvPut(env, "plan", plan);
+  if (JSON.stringify(plan) !== planBefore) await kvPut(env, "plan", plan);
   return { report, status, es, plan, db, settings };
 }
 
@@ -1186,7 +1269,7 @@ async function closeSession(env, db, status, plan, hours) {
   parts = parts.map((p) => ({ t: p.t, kwh: Math.round(p.kwh * 100) / 100, cost: Math.round(p.cost * 100) / 100 }));
   const priced = s.kwh - (s.unpriced || 0);
   db.sessions.unshift({
-    start: parts[0]?.t && parts[0].t > s.start ? parts[0].t : s.start, end: s.last || Date.now(),
+    start: parts[0]?.t && parts[0].t > s.start ? parts[0].t : s.start, end: s.endAt || s.last || Date.now(),
     kwh: Math.round(s.kwh * 100) / 100, cost: Math.round(s.cost * 100) / 100,
     avg: priced > 0 ? Math.round((s.cost / priced) * 100) / 100 : null,
     socStart: s.socStart, socEnd: status?.soc ?? null, mode: plan?.mode || null, hours: plan?.hours || null, parts, kw: s.kw || [],
@@ -1324,6 +1407,7 @@ async function eloHours(env, from, to) {
         for (const pt of period.Point || []) {
           const t = start + (Number(pt.position) - 1) * step;
           const lp = localParts(t);
+          if (!missing.includes(lp.date)) continue; // dagen er allerede hentet færdig (eller uden for perioden)
           (out[lp.date] ||= Array(24).fill(null));
           const raw = pt["out_Quantity.quantity"];
           const v = Number(raw);
@@ -1473,6 +1557,7 @@ function publicData(db, plan, settings, env) {
     tripOpen: db.trip,
     lastInterior: db.lastInterior || null,
     lastDepart: db.lastDepart || null,
+    chargeFactor: chargeFactor(db, Number(settings.capKwh) || 74),
     lastTick: db.lastTick || null,
     conn: db.conn || null,
   };
@@ -1546,7 +1631,7 @@ export default {
           else await noteConn(env, {}, err);
           throw e;
         }
-        await noteConn(env, { okAt: Date.now() }, entry);
+        await noteConn(env, { okAt: Date.now(), loginError: null }, entry);
         if (result?.failureType) return json({ ok: false, error: `Bilen afviste kommandoen (fejltype ${result.failureType})` }, 502);
         if (body.cmd === "charge_limit" && env.DATA) await kvPut(env, "limitOverride", { pct: Number(body.percent), at: Date.now() });
         return json({ ok: true, cmd: body.cmd });
@@ -1554,11 +1639,12 @@ export default {
 
       if (route === "/api/depart" && request.method === "POST") {
         const settings = await getSettings(env);
-        const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+        let db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
         const stopping = body.stop === true;
         const profile = stopping ? { ...settings.depart, ...(db.lastDepart?.profile || {}), ...(body.profile || {}) } : { ...settings.depart, ...(body.profile || {}) };
-        const results = await withSession(env, () => (stopping ? stopDeparture(profile) : runDeparture(profile)));
+        const results = await withSession(env, () => (stopping ? stopDeparture(env, profile) : runDeparture(env, profile)));
         if (env.DATA) {
+          db = { ...emptyDb(), ...(await kvGet(env, "db", {})) }; // opvarmningen tog tid: byg videre på det nyeste
           db.lastDepart = stopping ? { ...(db.lastDepart || {}), stoppedAt: Date.now() } : { at: Date.now(), by: "app", profile, rounds: Number(profile.rounds) || 1, results };
           logCharge(db, { app: stopping ? "opvarmning stop" : "opvarmning", ...(stopping ? {} : { rounds: Number(profile.rounds) || 1 }), by: devName(request), ok: results.filter((r) => r.ok === true).length + "/" + results.length });
           await kvPut(env, "db", db);
@@ -1567,7 +1653,7 @@ export default {
         if (env.DATA) {
           const nores = results.filter((r) => r.ok === null).length, okn = results.filter((r) => r.ok === true).length;
           if (results.some((r) => /MG afviste login/.test(r.error || ""))) await noteConn(env, { loginError: Date.now() });
-          else if (okn) await noteConn(env, { okAt: Date.now() });
+          else if (okn) await noteConn(env, { okAt: Date.now(), loginError: null });
           else if (nores) await noteConn(env, { noReply: Date.now(), noReplyCmd: "opvarmning" });
         }
         return json({ ok: failed.length < results.length, results });
@@ -1645,7 +1731,7 @@ export default {
         try {
           es = await easeeState(env, db);
           await steerCharger(env, db, plan, es);
-          db.easee = es;
+          // db.easee gemmes ikke her: kvarterskørslen skal selv se forskellen, ellers mangler der strøm i statistikken
         } catch (e) {
           db.easeeError = { at: now, msg: e.message };
         }

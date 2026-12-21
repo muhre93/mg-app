@@ -1,6 +1,6 @@
 // Service worker: gør appen hurtig at åbne og installerbar.
 // App-filerne caches; status fra bilen og elpriser hentes altid frisk.
-const CACHE = 'mgapp-v23';
+const CACHE = 'mgapp-v24';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -18,13 +18,14 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Netværk først, så nye versioner slår igennem; cache som reserve uden net
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' }) // spørg altid serveren, så en ny version kommer med det samme
       .then((res) => {
+        if (!res.ok) return res; // gem aldrig en fejlside
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
         return res;
       })
-      .catch(() => caches.match(e.request).then((r) => r || caches.match('./index.html')))
+      .catch(() => caches.match(e.request).then((r) => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())))
   );
 });
 

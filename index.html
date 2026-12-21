@@ -817,11 +817,25 @@ const DEFAULTS = { url: '', key: '', area: 'DK1', gln: '', netName: '', supplier
   depart: { temp: 22, seatLeft: 2, seatRight: 0, steering: true, frontDefrost: false, rearDefrost: false, batteryHeat: false, rounds: 1 } };
 let cfg = { ...DEFAULTS, ...load(LS.cfg, {}) };
 cfg.depart = { ...DEFAULTS.depart, ...(cfg.depart || {}) };
+// Indstillinger der deles af alle telefoner: Workerens værdier gælder, så en ny telefon ikke viser (eller gemmer) standardværdier
+function syncShared(ws) {
+  if (!ws) return;
+  const c = (v) => String(v).replace('.', ',');
+  if (ws.area) cfg.area = ws.area;
+  if (ws.gln != null) cfg.gln = String(ws.gln);
+  if (ws.supplierOre != null) cfg.ore = ws.supplierOre ? c(ws.supplierOre) : '';
+  if (ws.capKwh) cfg.cap = c(ws.capKwh);
+  if (ws.kw) cfg.kw = c(ws.kw);
+  if (ws.homeLimit) cfg.homeLimit = String(ws.homeLimit);
+  if (ws.smart) cfg.defHours = ws.smart.enabled === false ? 'off' : String(ws.smart.defaultHours || 12);
+  save(LS.cfg, cfg);
+}
 let status = load(LS.status, null);
 let data = load(LS.data, null);
 let prices = null;
 let priceDay = 0;
 let editingSchedule = null;
+let departSaveTimer = null;
 
 const fmt = (n, d = 0) => n == null || isNaN(n) ? '–' : Number(n).toLocaleString('da-DK', { minimumFractionDigits: d, maximumFractionDigits: d });
 const kr = (n) => fmt(n, 2);
@@ -1009,6 +1023,8 @@ async function loadData(live = false) {
     const d = await api('/api/data' + (live ? '?live=1' : ''));
     data = d;
     save(LS.data, data);
+    syncShared(d.settings);
+    if (cfg._departDirty && !departSaveTimer) saveDepart(); // sidste ændring nåede ikke frem: prøv igen
     if (d.settings?.depart && !cfg._departDirty) { cfg.depart = { ...cfg.depart, ...d.settings.depart }; cfg.temp = cfg.depart.temp; save(LS.cfg, cfg); renderDepart(); }
     renderData();
   } catch (e) { /* Workeren kan være den gamle version uden /api/data */ }
@@ -1102,6 +1118,7 @@ function lastHeat() {
 function heatActive() {
   const h = lastHeat();
   if (!h || !h.at || h.stoppedAt || h.error) return false;
+  if (h.results?.length && h.results.every(r => r.ok === false)) return false; // alle trin blev afvist
   const age = Date.now() - h.at;
   if (age > heatMinutes(h) * 60e3) return false;
   // Bilen melder klima slukket (men ikke i pausen mellem 1. og 2. gang)
@@ -1127,7 +1144,7 @@ function renderHeat() {
           return `<span class="st ${c}"><i class="ti ${si}"></i>${esc(txt)}</span>`; }).join('')}</div>
         <div class="sub" style="margin-top:8px">Grøn: bekræftet af bilen · gul: sendt, men ikke bekræftet. Startet ${hhmm(h.at)}. Bilen slukker selv efter ca. 10 min${rr === 2 ? ', og Workeren starter den én gang til' : ''}. Tryk Stop for at stoppe før.</div>`;
     } else {
-      el.innerHTML = `<div class="hd"><span>Når du trykker, starter</span><span>${h && h.stoppedAt ? 'stoppet ' + hhmm(h.stoppedAt) : h && h.at ? 'sidst ' + ago(h.at) : ''}</span></div>
+      el.innerHTML = `<div class="hd"><span>Når du trykker, starter</span><span>${h && h.at && (h.error || (h.results?.length && h.results.every(r => r.ok === false))) ? 'fejlede ' + ago(h.at) : h && h.stoppedAt ? 'stoppet ' + ago(h.stoppedAt) : h && h.at ? 'sidst ' + ago(h.at) : ''}</span></div>
         <div class="steps">${profileItems().map(([ic, txt]) => `<span class="st"><i class="ti ${ic}"></i>${esc(txt)}</span>`).join('')}</div>`;
     }
   });
@@ -1174,12 +1191,12 @@ async function stopHeat(btn) {
 }
 $$('[data-heatbtn]').forEach(b => b.addEventListener('click', e => depart(e.currentTarget)));
 
-let departSaveTimer;
 function saveDepart() {
   cfg.depart.temp = cfg.temp; cfg._departDirty = true; save(LS.cfg, cfg);
   renderDepart();
   clearTimeout(departSaveTimer);
   departSaveTimer = setTimeout(async () => {
+    departSaveTimer = null;
     try { await api('/api/settings', { method: 'POST', body: { depart: cfg.depart } }); cfg._departDirty = false; save(LS.cfg, cfg); } catch {}
   }, 800);
 }
@@ -1236,11 +1253,17 @@ function renderSchedules() {
   $$('[data-edit]', el).forEach(b => b.addEventListener('click', () => editSchedule(b.dataset.edit)));
   $$('[data-tog]', el).forEach(b => b.addEventListener('click', async () => {
     const s = list.find(x => x.id === b.dataset.tog); s.enabled = !s.enabled; b.classList.toggle('on', s.enabled); vibe(8);
-    await saveSchedules(list);
+    await changeSchedules(cur => cur.map(x => x.id === s.id ? { ...x, enabled: s.enabled } : x));
   }));
 }
+async function changeSchedules(fn) {
+  try {
+    const cur = (await api('/api/data')).settings?.schedules || [];
+    await saveSchedules(fn(cur).sort((a, b) => schedStart(a).localeCompare(schedStart(b))));
+  } catch (e) { toast(e.message, 'bad', 4000); renderSchedules(); }
+}
 async function saveSchedules(list) {
-  try { const r = await api('/api/settings', { method: 'POST', body: { schedules: list } }); data.settings = r.settings; save(LS.data, data); renderSchedules(); toast('Gemt', 'ok', 1500); }
+  try { const r = await api('/api/settings', { method: 'POST', body: { schedules: list } }); data = { ...(data || {}), settings: r.settings }; save(LS.data, data); renderSchedules(); toast('Gemt', 'ok', 1500); }
   catch (e) { toast(e.message, 'bad', 4000); }
 }
 function addMinutes(t, m) { const [h, mi] = t.split(':').map(Number); let x = (h * 60 + mi + m + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0'); }
@@ -1276,10 +1299,9 @@ $('#addSchedule').addEventListener('click', async (e) => {
   const days = $$('#addDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
   const s = { id: 's' + Date.now().toString(36), ready, rounds, lead, days, enabled: true, time: addMinutes(ready, -lead) };
-  const list = (data?.settings?.schedules || []).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   const btn = e.currentTarget;
   btn.classList.add('busy');
-  await saveSchedules(list);
+  await changeSchedules(cur => cur.concat([s]));
   btn.classList.remove('busy');
 });
 $$('#schedDays .chip').forEach(c => c.addEventListener('click', () => { c.classList.toggle('on'); vibe(6); }));
@@ -1289,14 +1311,13 @@ $('#schedSave').addEventListener('click', async () => {
   const days = $$('#schedDays .chip.on').map(c => Number(c.dataset.d));
   if (!days.length) { toast('Vælg mindst én dag', 'bad', 2500); return; }
   const s = { ...editingSchedule, ready, rounds, lead, days, time: addMinutes(ready, -lead) };
-  const list = (data?.settings?.schedules || []).filter(x => x.id !== s.id).concat([s]).sort((a, b) => a.time.localeCompare(b.time));
   closeSheets();
-  await saveSchedules(list);
+  await changeSchedules(cur => cur.filter(x => x.id !== s.id).concat([s]));
 });
 $('#schedDelete').addEventListener('click', async () => {
-  const list = (data?.settings?.schedules || []).filter(x => x.id !== editingSchedule.id);
+  const id = editingSchedule.id;
   closeSheets();
-  await saveSchedules(list);
+  await changeSchedules(cur => cur.filter(x => x.id !== id));
 });
 
 // ---------- lad ----------
@@ -1528,6 +1549,7 @@ function renderPlan() {
   }
   if (!es?.connected && !(plan && plan.mode)) { pill.textContent = data?.easeeError ? 'ukendt' : 'stik ikke i'; out.innerHTML = `<div class="sub">Sæt stikket i, så laver appen en plan med det samme (standard: ${cfg.defHours === 'off' ? 'Easee styrer' : 'inden for ' + cfg.defHours + ' t'}). Du kan altid vælge om.</div>`; return; }
   if (!plan) { pill.textContent = 'venter'; out.innerHTML = '<div class="sub">Planen laves ved næste kvarter.</div>'; return; }
+  if (plan.mode === 'now' && plan.done) { pill.textContent = 'færdig'; out.innerHTML = '<div class="sub tg"><i class="ti ti-circle-check"></i> Bilen er ladet op.</div>'; return; }
   if (plan.mode === 'now') { pill.textContent = 'lader nu'; out.innerHTML = '<div class="sub">Laderen kører uden pauser, til bilen er fuld til ladegrænsen.</div>'; return; }
   if (plan.mode === 'stop') { pill.textContent = 'stoppet'; out.innerHTML = '<div class="sub">Laderen holdes på pause. Vælg et tidsrum eller "Lad nu" for at lade igen. Tager du stikket ud, nulstilles det.</div>'; return; }
   if (plan.mode === 'off') { pill.textContent = 'Easee styrer'; out.innerHTML = '<div class="sub">Appen blander sig ikke. Easee-laderen følger sine egne indstillinger.</div>'; return; }
@@ -1539,10 +1561,10 @@ function renderPlan() {
     return;
   }
   const now = Date.now();
-  out.innerHTML = `<div class="sub">${fmt(plan.needKwh, 1)} kWh fra ${Math.round(plan.soc)} % til ${plan.target} % · færdig senest ${hhmm(plan.deadline)}</div>
+  out.innerHTML = `<div class="sub">ca. ${fmt(plan.needKwh, 1)} kWh fra ${Math.round(plan.soc)} % til ${plan.target} % · færdig senest ${hhmm(plan.deadline)}</div>
     <div class="plan stagger">${(plan.slots || []).map((s, i) => `<div class="p ${now >= s.start && now < s.end ? 'now' : ''}" style="--i:${i}"><span>${dayName(s.start).split(' ')[0]} ${hhmm(s.start)}–${hhmm(s.end)}</span><span>${kr(s.cost)} kr</span></div>`).join('')}</div>
     <div class="spread" style="margin-top:10px"><span class="sub">Anslået pris</span><span class="mono" style="font-size:18px">${kr(plan.estCost)} kr</span></div>
-    ${plan.avgPrice ? `<div class="sub">Sparer ca. ${kr(plan.avgPrice * plan.needKwh - plan.estCost)} kr mod at lade med det samme.</div>` : ''}
+    ${plan.nowCost - plan.estCost >= 0.5 ? `<div class="sub">Sparer ca. ${kr(plan.nowCost - plan.estCost)} kr mod at lade med det samme.</div>` : ''}
     ${plan.short ? '<div class="sub ty" style="margin-top:6px">Tidsrummet er for kort til at nå grænsen, så den lader hele vejen.</div>' : ''}`;
 }
 
@@ -1550,7 +1572,7 @@ function previewPlan() {
   if (!status?.soc || !prices) { loadPrices(); return ''; }
   const target = status.targetSoc || num(cfg.homeLimit) || 80, cap = num(cfg.cap), kw = num(cfg.kw) || 11;
   if (!cap) return '<div class="sub" style="margin-top:6px">Skriv batteristørrelsen i indstillinger for at se et skøn.</div>';
-  const kwh = Math.max(0, (target - status.soc) / 100 * cap);
+  const kwh = Math.max(0, (target - status.soc) / 100 * cap * (data?.chargeFactor || 1.12));
   const hrs = hourList().filter(h => h.t.getTime() + 3600e3 > Date.now() && h.t.getTime() < Date.now() + num(cfg.defHours === 'off' ? 12 : cfg.defHours) * 3600e3).sort((a, b) => a.price - b.price);
   let left = kwh / kw, cost = 0;
   for (const h of hrs) { if (left <= 0) break; const u = Math.min(1, left); cost += u * kw * h.price; left -= u; }
@@ -1560,9 +1582,9 @@ function previewPlan() {
 function renderStats() {
   const months = data?.months || {};
   const keys = Object.keys(months).sort();
-  const mk = new Date().toISOString().slice(0, 7);
+  const mk = dkDate(Date.now()).slice(0, 7);
   const m = months[mk] || { kwh: 0, cost: 0 };
-  $('#statMonth').textContent = new Date().toLocaleDateString('da-DK', { month: 'long', year: 'numeric' });
+  $('#statMonth').textContent = new Date().toLocaleDateString('da-DK', { month: 'long', year: 'numeric', timeZone: TZ });
   if (!data?.features?.storage) { ['#stKwh', '#stKr', '#stAvg'].forEach(s => $(s).textContent = '–'); }
   else {
     $('#stKwh').textContent = fmt(m.kwh, 1); $('#stKr').textContent = fmt(m.cost, 0); $('#stAvg').textContent = m.kwh ? kr(m.cost / m.kwh) : '–';
@@ -1631,18 +1653,19 @@ function reminder() {
 
 // ---------- elpriser ----------
 const supplierAdd = () => num(cfg.ore) / 100 * 1.25;
+const fromToday = (p) => p?.days ? { ...p, days: p.days.filter(d => d.date >= dkDate(Date.now())) } : p;
 async function loadPrices(force = false) {
   const mode = /^\d{13}$/.test(cfg.gln) ? 'net_inkl_alt' : 'inkl_alt';
   const cacheKey = `${cfg.area}|${mode}|${cfg.gln}`;
   const cached = load(LS.prices, null);
-  if (cached && cached.key === cacheKey) { prices = cached.data; renderPrices(mode); }
-  if (!force && cached && cached.key === cacheKey && Date.now() - cached.at < 3600e3) return;
+  if (cached && cached.key === cacheKey) { prices = fromToday(cached.data); renderPrices(mode); }
+  if (!force && prices?.days?.length && cached && cached.key === cacheKey && prices.days[0].date === dkDate(Date.now()) && Date.now() - cached.at < 3600e3) return;
   try {
     const q = new URLSearchParams({ area: cfg.area, mode });
     if (mode.startsWith('net_')) q.set('gln', cfg.gln);
     const res = await fetch('https://elpriser.org/api/forecast?' + q);
     if (!res.ok) throw new Error('Elpriser svarede ' + res.status);
-    prices = await res.json();
+    prices = fromToday(await res.json());
     save(LS.prices, { key: cacheKey, at: Date.now(), data: prices });
     renderPrices(mode);
     if (currentView === 'lad') renderPlan();
@@ -1821,12 +1844,21 @@ $$('#ovMetric button').forEach(b => b.addEventListener('click', () => { ovMetric
 
 // ---------- indstillinger ----------
 const F = { url: 'sUrl', key: 'sKey', area: 'sArea', gln: 'sGln', supplier: 'sSupplier', ore: 'sOre', sub: 'sSub', remind: 'sRemind', cap: 'sCap', kw: 'sKw', homeLimit: 'sHomeLimit', defHours: 'sDefHours', auto: 'sAuto' };
+// De delte felter, som formularen viser dem. Kun det, der er ændret, sendes, så to telefoner ikke overskriver hinanden
+let settingsShown = null;
+const sharedForm = () => {
+  const v = (k) => $('#' + F[k]).value.trim();
+  return { area: v('area'), gln: v('gln'), supplierOre: num(v('ore')), capKwh: num(v('cap')), kw: num(v('kw')) || 11, homeLimit: num(v('homeLimit')) || 80,
+    smart: v('defHours') === 'off' ? { enabled: false } : { enabled: true, defaultHours: Number(v('defHours')) || 12 }, push: pushSettingsFromForm() };
+};
+function sharedChanges() {
+  const was = JSON.parse(settingsShown || '{}'), now = sharedForm(), out = {};
+  for (const k of Object.keys(now)) if (JSON.stringify(now[k]) !== JSON.stringify(was[k])) out[k] = now[k];
+  if (out.push && was.push) out.push = Object.fromEntries(Object.entries(out.push).filter(([k, x]) => x !== was.push[k]));
+  return out;
+}
 function openSettings() {
-  const ws = data?.settings;
-  if (ws) {
-    if (!cfg.cap && ws.capKwh) cfg.cap = String(ws.capKwh);
-    if (ws.smart) cfg.defHours = ws.smart.enabled === false ? 'off' : String(ws.smart.defaultHours || 12);
-  }
+  syncShared(data?.settings);
   Object.entries(F).forEach(([k, id]) => { $('#' + id).value = cfg[k] ?? ''; });
   if (cfg.netName) $('#netHint').textContent = 'Netselskab: ' + cfg.netName;
   $('#setupBox').style.display = cfg.url && cfg.key ? 'none' : '';
@@ -1834,25 +1866,24 @@ function openSettings() {
   $$('[data-push]').forEach((c) => { c.checked = ps[c.dataset.push] !== false; });
   $('#sPlugTime').value = ps.plugTime || '21:00';
   $('#sPlugBelow').value = ps.plugBelow ?? 50;
+  settingsShown = JSON.stringify(sharedForm());
   renderPush();
   openSheet('settings');
 }
 $('#settingsBtn').addEventListener('click', openSettings);
 $('#saveSettings').addEventListener('click', async () => {
-  const before = cfg.url + cfg.key;
+  const before = cfg.url + cfg.key, changes = sharedChanges();
   Object.entries(F).forEach(([k, id]) => { cfg[k] = $('#' + id).value.trim(); });
   save(LS.cfg, cfg);
   closeSheets();
-  toast('Gemt', 'ok', 1500);
+  let saved = true;
+  if (Object.keys(changes).length) {
+    try { const r = await api('/api/settings', { method: 'POST', body: changes }); if (data) { data.settings = r.settings; save(LS.data, data); } }
+    catch (e) { saved = false; toast('Ikke gemt: ' + e.message, 'bad', 5000); }
+  }
+  if (saved) toast('Gemt', 'ok', 1500);
   if (cfg.url + cfg.key !== before) { loadStatus(false); loadData(true); }
   loadPrices(true);
-  try {
-    await api('/api/settings', { method: 'POST', body: {
-      area: cfg.area, gln: cfg.gln, supplierOre: num(cfg.ore), capKwh: num(cfg.cap), kw: num(cfg.kw) || 11, homeLimit: num(cfg.homeLimit) || 80,
-      smart: cfg.defHours === 'off' ? { enabled: false } : { enabled: true, defaultHours: Number(cfg.defHours) || 12 },
-      push: pushSettingsFromForm(),
-    } });
-  } catch {}
   renderStatus(); renderData();
 });
 
@@ -1915,7 +1946,7 @@ $('#pushOn').addEventListener('click', async () => {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
       const name = isIos() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Telefon';
       await api('/api/push/subscribe', { method: 'POST', body: { sub: sub.toJSON(), name } });
-      await api('/api/settings', { method: 'POST', body: { push: pushSettingsFromForm() } }).then((r) => { if (data) { data.settings = r.settings; save(LS.data, data); } }).catch(() => {});
+      await api('/api/settings', { method: 'POST', body: sharedChanges().push ? { push: sharedChanges().push } : {} }).then((r) => { if (data) { data.settings = r.settings; save(LS.data, data); } }).catch(() => {});
       await api('/api/push/test', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {});
       toast('Beskeder slået til – der kommer en testbesked', 'ok', 3000);
     }
@@ -2050,11 +2081,12 @@ function autoLoad(opening) {
 }
 let lastAuto = 0;
 setInterval(() => {
-  if (document.visibilityState !== 'visible' || !cfg.url || cfg.auto === 'off') return;
+  if (document.visibilityState !== 'visible' || !cfg.url) return;
   const every = heatActive() || data?.easee?.opMode === 3 ? 20000 : 60000; // oftere mens opvarmning eller opladning kører
   if (Date.now() - lastAuto < every - 500) return;
   lastAuto = Date.now();
-  loadStatus(false); loadData(currentView === 'lad');
+  if (cfg.auto !== 'off') loadStatus(false);
+  loadData(currentView === 'lad'); // laderen og planen, rører ikke bilen
 }, 5000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && cfg.url && (!status || Date.now() - (status.fetchedAt || 0) > 60000)) autoLoad(true);
