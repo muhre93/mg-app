@@ -292,12 +292,50 @@ function withLastGood(status, lastGood) {
   if (out.rangeKm == null) out.rangeKm = lastGood.rangeKm;
   return out;
 }
+// ---------- Batteri-% ----------
+// MG's gemte status fryser batteri og rækkevidde på den værdi, bilen havde, da den sidst ladede eller blev vækket –
+// også selvom kilometertallet følger med. Derfor holdes der øje med, om bilen har kørt, uden at batteriet har flyttet sig.
+// db.socBase = {v, km, at}: den rå værdi fra MG og kilometertallet, da den sidst ændrede sig
+// db.socLive = {soc, rangeKm, km, at}: sidst målt direkte hos bilen
+function trackSoc(db, status) {
+  if (status.soc == null || !status.trusted || status.mileageKm == null) return;
+  const b = db.socBase, full = db.easee?.connected && db.easee.opMode === 4;
+  if (b && b.v === status.soc && !full) return;
+  if (b && b.v === status.soc && b.km === status.mileageKm) return;
+  let km = status.mileageKm;
+  if (!b) for (let i = db.log.length - 1; i >= 0 && db.log[i].soc === status.soc; i--) km = db.log[i].km; // første gang: find tilbage i loggen
+  db.socBase = { v: status.soc, km, at: Date.now() };
+}
+// kWh pr. km fra de ture, hvor batteriet faktisk har flyttet sig
+function kwhPerKm(db) {
+  const ts = (db.trips || []).filter((t) => t.kwh > 0 && t.km > 5);
+  const km = ts.reduce((a, t) => a + t.km, 0), k = ts.reduce((a, t) => a + t.kwh, 0);
+  return km > 30 ? Math.min(0.35, Math.max(0.13, k / km)) : 0.21;
+}
+function fixSoc(status, db, settings) {
+  const b = db.socBase, km = status.mileageKm ?? db.lastGood?.mileageKm;
+  if (!b || status.soc == null || km == null || status.soc !== b.v) return status;
+  const live = db.socLive && db.socLive.at > b.at ? db.socLive : null;
+  const ref = live ? { soc: live.soc, km: live.km, range: live.rangeKm } : { soc: b.v, km: b.km, range: status.rangeKm };
+  const driven = km - ref.km;
+  if (driven < 3) return live ? { ...status, soc: live.soc, rangeKm: live.rangeKm ?? status.rangeKm } : status;
+  const soc = Math.max(1, Math.round((ref.soc - ((driven * kwhPerKm(db)) / (Number(settings.capKwh) || 74)) * 100) * 10) / 10);
+  return { ...status, soc, socEst: true, socDriven: Math.round(driven), rangeKm: ref.range && ref.soc ? Math.round((ref.range * soc) / ref.soc) : status.rangeKm };
+}
+// Et målt tal direkte fra bilen; samme tal som det frosne efter mange kilometer er ikke en måling
+function rememberLive(db, live, km) {
+  if (live?.soc == null || km == null || !db.socBase) return false;
+  if (live.soc === db.socBase.v && km - db.socBase.km >= 5) return false;
+  db.socLive = { soc: live.soc, rangeKm: live.rangeKm, km, at: Date.now() };
+  return true;
+}
+
 async function rememberGood(env, status) {
   if (!env.DATA || !status?.trusted) return;
   const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
   // Samme status som sidst: skriv ikke igen (appen spørger op til hvert 20. sekund, og hver skrivning kan overhale kvarterskørslen)
   if (db.lastGood && status.statusTime && db.lastGood.statusTime === status.statusTime) return;
-  db.lastGood = { ...status, savedAt: Date.now() };
+  db.lastGood = { ...status, savedAt: status.statusTime || Date.now() };
   await kvPut(env, "db", db);
 }
 
@@ -1009,6 +1047,22 @@ async function quickCheck(env) {
 // =====================================================================
 // Kvarterskørsel: planlagt klima, turlog, energi og smart opladning
 // =====================================================================
+// Batteriet faldt fra a til b uden nye kilometer: fordel det på de ture (nyeste først), der stod uden forbrug siden sidste opladning
+function spreadUse(db, a, b, settings) {
+  const since = db.sessions[0]?.end || 0, group = [];
+  for (const t of db.trips) {
+    if (t.socEnd !== a || (group.length && (t.socStart !== a || t.end < since))) break;
+    group.push(t);
+    if (t.socStart !== a) break;
+  }
+  const km = group.reduce((x, t) => x + t.km, 0);
+  let soc = a;
+  for (const t of group.reverse()) {
+    const end = Math.round((soc - ((a - b) * t.km) / km) * 10) / 10;
+    Object.assign(t, tripUse(t.km, t.socStart !== a ? t.socStart : soc, t === group[group.length - 1] ? b : end, settings));
+    soc = end;
+  }
+}
 // Forbrug på en tur ud fra batteriprocenten
 function tripUse(km, soc0, soc1, settings) {
   const used = soc0 != null && soc1 != null ? Math.max(0, soc0 - soc1) : null;
@@ -1059,7 +1113,26 @@ async function tick(env, { manual = false } = {}) {
   let status = null;
   try {
     status = await withSession(env, async () => summarize(await getCachedStatus()));
-    if (status.trusted) db.lastGood = { ...status, savedAt: now };
+    trackSoc(db, status);
+    status = fixSoc(status, db, settings);
+    // Bilen er parkeret efter en tur, og batteriet er kun et skøn: spørg bilen selv (vækker den kort, højst 4 forsøg pr. tur)
+    if (status.socEst && status.trusted && status.socDriven >= 5 && !db.trip && status.mileageKm <= (db.last?.km ?? 0) + 0.05) {
+      const tr = db.socTry?.km === status.mileageKm ? db.socTry : { km: status.mileageKm, n: 0, at: 0 };
+      if (tr.n < 4 && now - tr.at > 29 * 60e3) {
+        db.socTry = { ...tr, n: tr.n + 1, at: now, error: null };
+        try {
+          const raw = await callWithEventId("GET", "/vehicle/charging/mgmtData", { params: { vin: session.vinHash } });
+          const m = summarize({ chrgMgmtData: raw?.chrgMgmtData });
+          db.socTry.got = { soc: m.soc, rangeKm: m.rangeKm };
+          if (rememberLive(db, m, status.mileageKm)) {
+            const { socEst, socDriven, ...rest } = status;
+            status = { ...rest, soc: m.soc, rangeKm: m.rangeKm ?? status.rangeKm };
+          }
+        } catch (e) { db.socTry.error = e.message; }
+        report.actions.push({ batteri: db.socTry });
+      }
+    }
+    if (status.trusted) db.lastGood = { ...status, savedAt: status.statusTime || now };
     else report.mgUntrusted = true;
     if (db.conn?.loginError) db.conn = { ...db.conn, loginError: null };
   } catch (e) {
@@ -1071,21 +1144,23 @@ async function tick(env, { manual = false } = {}) {
     }
   }
   if (status && status.trusted && status.mileageKm != null) {
-    const snap = { t: now, km: status.mileageKm, soc: status.soc, st: status.statusTime };
+    // Skøn må ikke ind i turloggen: ture får deres forbrug, når det målte tal kommer
+    const tSoc = status.socEst ? db.last?.soc ?? null : status.soc;
+    const snap = { t: now, km: status.mileageKm, soc: tSoc, st: status.statusTime };
     if (status.interiorTemp != null) db.lastInterior = { c: status.interiorTemp, t: status.statusTime || now };
     const last = db.last;
     // Bilen melder tit kilometer før batteri. Falder batteriet uden nye kilometer, hører forbruget til den seneste tur.
     const t0 = db.trips[0];
-    if (last && !db.trip && t0 && !db.easee?.connected && last.soc != null && status.soc != null && status.soc < last.soc - 0.05
-      && Math.abs(last.km - (t0.km1 ?? last.km)) < 0.05 && t0.socEnd === last.soc && now - t0.end < 24 * 3600e3 && last.soc - status.soc < 60)
-      Object.assign(t0, tripUse(t0.km, t0.socStart, status.soc, settings));
-    if (db.trip && last && status.mileageKm <= last.km + 0.05 && status.soc != null && status.soc < db.trip.soc1) db.trip.soc1 = status.soc;
+    if (last && !db.trip && t0 && !db.easee?.connected && last.soc != null && tSoc != null && tSoc < last.soc - 0.05
+      && Math.abs(last.km - (t0.km1 ?? last.km)) < 0.05 && t0.socEnd === last.soc && now - t0.end < 72 * 3600e3 && last.soc - tSoc < 90)
+      spreadUse(db, last.soc, tSoc, settings);
+    if (db.trip && last && status.mileageKm <= last.km + 0.05 && tSoc != null && tSoc < db.trip.soc1) db.trip.soc1 = tSoc;
     if (last && status.mileageKm > last.km + 0.05) {
       // Bilen har kørt siden sidst: start eller forlæng en tur
       if (!db.trip) db.trip = { start: last.st || last.t, km0: last.km, soc0: last.soc };
       db.trip.end = status.statusTime || now;
       db.trip.km1 = status.mileageKm;
-      db.trip.soc1 = status.soc;
+      db.trip.soc1 = tSoc;
       db.trip.idle = 0;
     } else if (db.trip) {
       db.trip.idle = (db.trip.idle || 0) + 1;
@@ -1101,7 +1176,7 @@ async function tick(env, { manual = false } = {}) {
       }
     }
     db.last = snap;
-    db.log.push({ t: now, km: status.mileageKm, soc: status.soc });
+    db.log.push({ t: now, km: status.mileageKm, soc: status.soc, ...(status.socEst ? { est: 1 } : {}) });
     db.log = db.log.filter((x) => now - x.t < 3 * 86400e3);
   }
 
@@ -1577,8 +1652,10 @@ export default {
     try {
       if (route === "/api/status" || route === "/") {
         let status = await withSession(env, async () => summarize(await getCachedStatus()));
+        const dbS = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+        status = fixSoc(status, dbS, await getSettings(env));
         if (status.trusted) await rememberGood(env, status);
-        else status = withLastGood(status, (await kvGet(env, "db", {})).lastGood);
+        else status = withLastGood(status, dbS.lastGood);
         return json({ ok: true, source: "cache", status });
       }
 
@@ -1589,8 +1666,15 @@ export default {
           return summarize({ ...st, chrgMgmtData: mgmt?.chrgMgmtData });
         });
         let liveStatus = status;
-        if (status.trusted) await rememberGood(env, status);
-        else liveStatus = withLastGood(status, (await kvGet(env, "db", {})).lastGood);
+        if (status.soc != null && env.DATA) {
+          const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
+          if (rememberLive(db, status, status.mileageKm ?? db.lastGood?.mileageKm)) {
+            if (db.lastGood) db.lastGood = { ...db.lastGood, soc: status.soc, rangeKm: status.rangeKm ?? db.lastGood.rangeKm, socEst: undefined, socDriven: undefined };
+            await kvPut(env, "db", db);
+          } else liveStatus = fixSoc(status, db, await getSettings(env));
+        }
+        if (status.trusted) await rememberGood(env, liveStatus);
+        else liveStatus = withLastGood(liveStatus, (await kvGet(env, "db", {})).lastGood);
         if (status.interiorTemp != null && env.DATA) {
           const db = { ...emptyDb(), ...(await kvGet(env, "db", {})) };
           db.lastInterior = { c: status.interiorTemp, t: status.statusTime || Date.now() };
@@ -1724,7 +1808,7 @@ export default {
           const h = [6, 12, 18, 24].includes(Number(body.hours)) ? Number(body.hours) : settings.smart.defaultHours;
           plan = { mode: "smart", hours: h, connectedAt: now, deadline: now + h * 3600e3, chosenBy: "app" };
           let status = null;
-          try { status = await withSession(env, async () => summarize(await getCachedStatus())); } catch {}
+          try { status = fixSoc(await withSession(env, async () => summarize(await getCachedStatus())), db, settings); } catch {}
           plan = await recomputePlan(env, plan, settings, db, status);
         }
         let es = null;

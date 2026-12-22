@@ -1377,7 +1377,7 @@ function renderStatus() {
   ring.classList.toggle('charging', !!s.charging);
   ring.classList.toggle('fast', !!s.charging);
   if (s.soc != null) countTo($('#soc'), Math.round(s.soc), 0, '<small>%</small>');
-  $('#range').textContent = (s.rangeKm != null ? fmt(s.rangeKm) : '–') + ' km';
+  $('#range').textContent = (s.rangeKm != null ? (s.socEst ? 'ca. ' : '') + fmt(s.rangeKm) : '–') + ' km' + (s.socEst ? ' · batteri er et skøn' : '');
   $('#vLock').textContent = s.locked == null ? '–' : s.locked ? 'Låst' : 'Ulåst';
   $('#tLock').classList.toggle('warn', s.locked === false);
   const openDoors = Object.entries(s.doors || {}).filter(([, v]) => v).map(([k]) => OPEN_NAMES[k]);
@@ -1409,7 +1409,7 @@ function renderStatus() {
   $('#seatNowL').textContent = sl != null ? 'bilen nu: ' + (sl ? 'niveau ' + sl : 'fra') : '';
   $('#seatNowR').textContent = sr != null ? 'bilen nu: ' + (sr ? 'niveau ' + sr : 'fra') : '';
   $('#climateState').innerHTML = s.climateOn ? '<span class="tg"><i class="ti ti-wind"></i> Klima kører</span>' : 'Klima er slukket';
-  $('#ladSoc').textContent = (s.soc != null ? Math.round(s.soc) : '–') + '%';
+  $('#ladSoc').textContent = (s.socEst ? 'ca. ' : '') + (s.soc != null ? Math.round(s.soc) : '–') + '%';
   $('#limitNow').textContent = s.targetSoc ? 'nu ' + s.targetSoc + '%' : '';
   $$('[data-pct]').forEach(b => b.classList.toggle('on', Number(b.dataset.pct) === s.targetSoc));
   renderInterior();
