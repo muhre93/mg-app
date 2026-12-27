@@ -24,3 +24,5 @@ Regler:
 - Touch-mål mindst 44px, primære knapper 56px.
 - Fejl og advarsler som glas-banner øverst, kommando-svar som mørk glas-toast med cyan kant nederst.
 - Respektér prefers-reduced-motion (slår nordlys-bevægelse og lysende kanter fra).
+
+- Følg opladningen (#live): fuld skærm, stort batteri der fyldes nedefra i cyan → violet med bølge og lysende kant, kun mens der lades. Tre tal under: kWh, kroner, km. Tallene tæller videre mellem målingerne.
