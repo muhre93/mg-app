@@ -452,6 +452,7 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
 .lv-n{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px}
 .lv-n .stat{text-align:center;padding:14px 6px}.lv-n .n{font-size:23px;white-space:nowrap}
 .lv-note{color:var(--muted);font-size:13px;text-align:center;margin:16px 0 0;line-height:1.5}
+.dt.split{border-top:0!important;padding-top:0!important;color:var(--muted);font-size:13px}
 .livebtn{display:none;width:100%;margin-top:12px}.livebtn.show{display:flex}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -715,7 +716,8 @@ nav.dock .pill-bg{background:rgba(56,220,255,.14);box-shadow:0 0 16px rgba(110,1
     <div class="stat"><div class="lbl">Seneste 7 dage</div><div class="n" id="tr7">–</div></div>
     <div class="stat"><div class="lbl">Snit kWh/100</div><div class="n" id="trAvg">–</div></div>
   </div>
-  <div class="section-t">Dag for dag <span class="pill" data-tznote>dansk tid</span></div>
+  <div class="card" id="trFuel" style="margin-top:12px;display:none"></div>
+    <div class="section-t">Dag for dag <span class="pill" data-tznote>dansk tid</span></div>
   <div class="list" id="tripList"></div>
   <div class="foot"><span id="trPrice"></span> Tryk på en dag for at se turene. Workeren ser kun bilens kilometertal og batteri, når bilen melder ind efter at have parkeret, så starttider er et skøn (ca.), og ture tæt på hinanden kan blive slået sammen. Forbruget regnes ud fra batteriprocenten.</div>
 </div></div>
@@ -1590,7 +1592,7 @@ function renderTrips() {
       const cost = ts.some(t => t.cost != null) ? ts.reduce((a, t) => a + (t.cost || 0), 0) : price != null ? kwh * price : null, open = openDay === k;
       const ch = charged(k), chK = ch.reduce((a, x) => a + x.kwh, 0), chC = ch.reduce((a, x) => a + x.cost, 0);
       const detail = open ? `<div class="daydetail">
-        ${ts.slice().reverse().map(t => `<div class="dt"><span class="mono">ca. ${hhmm(tripStart(t))}–${hhmm(t.end)}</span><span>${fmt(t.km)} km${t.kwh ? ' · ' + fmt(t.kwh, 1) + ' kWh' : ''}${t.cost ? ' · ' + kr(t.cost) + ' kr' : ''}</span></div>`).join('')}
+        ${ts.slice().reverse().map(t => `<div class="dt"><span class="mono">ca. ${hhmm(tripStart(t))}–${hhmm(t.end)}</span><span>${fmt(t.km)} km${t.kwh ? ' · ' + fmt(t.kwh, 1) + ' kWh' : ''}${t.cost ? ' · ' + kr(t.cost) + ' kr' : ''}</span></div>${t.udeKm && t.homeKm ? `<div class="dt split"><span>heraf</span><span>${fmt(t.homeKm)} km hjemmestrøm · ${fmt(t.udeKm)} km udestrøm</span></div>` : t.udeKm ? '<div class="dt split"><span></span><span>udestrøm</span></div>' : ''}`).join('')}
         <div class="dt sum"><span>Kørsel i alt</span><span>${fmt(km, 1)} km · ${fmt(kwh, 1)} kWh${cost != null ? ' · ' + kr(cost) + ' kr' : ''}</span></div>
         <div class="dt sum"><span>Ladet samme dag</span><span>${ch.length ? `${fmt(chK, 1)} kWh · ${kr(chC)} kr` : 'ingen'}</span></div>
       </div>` : '';
@@ -1608,8 +1610,10 @@ function renderTrips() {
   const last30 = trips.filter(t => Date.now() - t.end < 30 * 86400e3 && t.kwh != null);
   const km30 = last30.reduce((a, t) => a + t.km, 0), kwh30 = last30.reduce((a, t) => a + t.kwh, 0);
   $('#trAvg').textContent = km30 > 20 && kwh30 > 0 ? fmt(kwh30 / km30 * 100, 1) : '–';
-  const now1 = trips[0]?.price;
-  $('#trPrice').textContent = now1 != null ? `Prisen følger den strøm, der var på bilen: hjemme- og udeladning blandes. Seneste tur: ${kr(now1)} kr/kWh.` : '';
+  const fu = data?.fuel || [];
+  $('#trFuel').innerHTML = fu.length ? `<div class="lbl" style="margin-bottom:6px">Strøm på bilen nu, i den rækkefølge den bruges</div>` + fu.map(x => `<div class="spread" style="padding:4px 0"><span>${x.ude ? 'Ude' : 'Hjemme'} · ca. ${fmt(x.km)} km</span><span class="mono">${kr(x.krKm)} kr/km</span></div>`).join('') : '';
+  $('#trFuel').style.display = fu.length ? '' : 'none';
+  $('#trPrice').textContent = 'Km før en udeladning får hjemmepris, km efter får udepris. Når du lader hjemme, regnes en ny pris ud for al strømmen på bilen.';
 }
 
 // ---------- render: data fra Workeren ----------
@@ -2011,6 +2015,22 @@ async function currentSub() {
   return reg.pushManager.getSubscription();
 }
 const keyBytes = (k) => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((k.length + 3) % 4)), (c) => c.charCodeAt(0));
+// Hold tilmeldingen i live: Android kan smide den ud af sig selv, og så kom der ingen beskeder, selvom de var slået til
+async function keepPush() {
+  try {
+    if (!cfg.url || !pushSupported() || Notification.permission !== 'granted') return;
+    const st = load('mgapp.push', {});
+    if (st.off) return;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub && !st.on) return;
+    if (sub && st.ep === sub.endpoint && Date.now() - (st.at || 0) < 12 * 3600e3) return;
+    if (!sub) { const { key } = await api('/api/push/key'); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) }); }
+    await api('/api/push/subscribe', { method: 'POST', body: { sub: sub.toJSON(), name: isIos() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Telefon' } });
+    save('mgapp.push', { on: true, ep: sub.endpoint, at: Date.now() });
+  } catch {}
+}
+setTimeout(keepPush, 4000);
 async function renderPush() {
   const btn = $('#pushOn'), hint = $('#pushHint'), test = $('#pushTest');
   hint.className = 'hint';
@@ -2041,6 +2061,7 @@ $('#pushOn').addEventListener('click', async () => {
     if (btn.dataset.on) {
       const sub = await currentSub();
       if (sub) { await api('/api/push/unsubscribe', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {}); await sub.unsubscribe(); }
+      save('mgapp.push', { off: true });
       toast('Beskeder slået fra', 'ok', 1500);
     } else {
       const perm = await Notification.requestPermission();
@@ -2052,6 +2073,7 @@ $('#pushOn').addEventListener('click', async () => {
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
       const name = isIos() ? 'iPhone' : /Android/.test(navigator.userAgent) ? 'Android' : 'Telefon';
       await api('/api/push/subscribe', { method: 'POST', body: { sub: sub.toJSON(), name } });
+      save('mgapp.push', { on: true, ep: sub.endpoint, at: Date.now() });
       await api('/api/settings', { method: 'POST', body: sharedChanges().push ? { push: sharedChanges().push } : {} }).then((r) => { if (data) { data.settings = r.settings; save(LS.data, data); } }).catch(() => {});
       await api('/api/push/test', { method: 'POST', body: { endpoint: sub.endpoint } }).catch(() => {});
       toast('Beskeder slået til – der kommer en testbesked', 'ok', 3000);

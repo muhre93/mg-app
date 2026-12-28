@@ -314,7 +314,17 @@ function kwhPerKm(db, settings) {
   const km = ts.reduce((a, t) => a + t.km, 0), k = ts.reduce((a, t) => a + t.kwh, 0);
   return km > 30 ? Math.min(0.35, Math.max(0.13, k / km)) : 0.21;
 }
+// Mens bilen lader hjemme, står MG's tal tit stille hele natten. Læg den strøm til, laderen har givet siden sidste måling.
 function fixSoc(status, db, settings) {
+  const s = driveSoc(status, db, settings);
+  if (s.soc == null || !db.easee?.connected || !db.socBase) return s;
+  const now = Date.now(), cap = Number(settings.capKwh) || 74, limit = (s.targetSoc || 100) - 0.5; // først helt fuld, når bilen eller laderen siger det
+  const add = (sumKw(db.kwLog || [], Math.max(socKnownAt(db), db.plugAt || 0), now) / chargeFactor(db, cap) / cap) * 100;
+  if (!(add > 0.3) || s.soc >= limit) return s;
+  const soc = Math.round(Math.min(limit, s.soc + add) * 10) / 10;
+  return { ...s, soc, socBefore: s.soc, rangeBefore: s.rangeKm, rangeKm: s.rangeKm && s.soc ? Math.round((s.rangeKm * soc) / s.soc) : s.rangeKm };
+}
+function driveSoc(status, db, settings) {
   const b = db.socBase, km = status.mileageKm ?? db.lastGood?.mileageKm;
   if (!b || status.soc == null || km == null || status.soc !== b.v) return status;
   const live = db.socLive && db.socLive.at > b.at ? db.socLive : null;
@@ -835,6 +845,7 @@ async function sendPush(env, msg, onlyEndpoint) {
       results.push({ name: s.name, error: e.message });
     }
   }
+  if (gone.length) await kvPut(env, "pushGone", { at: Date.now(), names: subs.filter((s) => gone.includes(s.endpoint)).map((s) => s.name) });
   if (gone.length) await kvPut(env, "push", subs.filter((s) => !gone.includes(s.endpoint)));
   return results;
 }
@@ -1060,8 +1071,8 @@ async function quickCheck(env) {
 // Kvarterskørsel: planlagt klima, turlog, energi og smart opladning
 // =====================================================================
 // Ture med rigtigt forbrug og pris. Loggen kender kun batteriet før og efter; er der ladet ude undervejs (eller lige imellem to ture,
-// uden at hele stigningen blev set), lægges den manglende strøm til. Prisen følger strømmen på batteriet: hjemme- og udestrøm blandes.
-function enrichTrips(db, settings) {
+// uden at hele stigningen blev set), lægges den manglende strøm til. Prisen følger strømmen på batteriet.
+function enrichTrips(db, settings, fuel = null) {
   const cap = Number(settings?.capKwh) || 74;
   const trips = [...(db.trips || [])].sort((a, b) => a.end - b.end).map((t) => ({ ...t }));
   const ch = [...(db.sessions || [])].filter((x) => x.kwh > 0).sort((a, b) => a.start - b.start);
@@ -1079,27 +1090,68 @@ function enrichTrips(db, settings) {
       extra[i - 1] += (missing * prev.km) / km; extra[i] += (missing * next.km) / km;
     } else extra[i] += missing;
   }
-  // pris: gå tiden igennem og bland strømmen på batteriet
+  // Pris: strømmen ligger i lag på batteriet. Km før en udeladning bruger det, der var på bilen (hjemmestrøm). Efter udeladningen bruges
+  // udestrømmen, til den er brugt op. Når der lades hjemme, lægges resten sammen med den nye strøm til én ny pris.
   const factor = chargeFactor(db, cap), first = ch.find((x) => x.cost != null);
-  let avg = first ? first.cost / first.kwh : null, level = null, k = 0;
+  let layers = [], lastPrice = first ? first.cost / first.kwh : null, k = 0;
+  const total = () => layers.reduce((a, l) => a + l.kwh, 0);
   const charge = (c) => {
     if (c.cost == null) return;
-    const add = c.type === "ude" ? c.kwh * DC_LOSS : c.kwh / factor, price = c.cost / c.kwh;
-    const have = level ?? 0;
-    avg = avg == null || have + add <= 0 ? price : (have * avg + add * price) / (have + add);
-    level = have + add;
+    const price = c.cost / c.kwh;
+    if (c.type === "ude") return void layers.push({ ude: true, kwh: c.kwh * DC_LOSS, price });
+    const add = c.kwh / factor, rest = layers.reduce((a, l) => a + l.kwh * l.price, 0), sum = total() + add;
+    layers = [{ ude: false, kwh: sum, price: (rest + add * price) / sum }];
+  };
+  const take = (kwh, use) => {
+    while (kwh > 0.001) {
+      const l = layers[layers.length - 1], n = l ? Math.min(kwh, l.kwh) : kwh;
+      if (l) lastPrice = l.price;
+      use.cost += n * (lastPrice || 0);
+      use[l?.ude ? "ude" : "home"] += n;
+      kwh -= n;
+      if (l) { l.kwh -= n; if (l.kwh < 0.001) layers.pop(); }
+    }
   };
   trips.forEach((t, i) => {
-    if (level == null && t.socStart != null) level = kwhOf(t.socStart);
-    while (k < ch.length && ch[k].start < t.end) { if (i || ch[k].start > t.start) charge(ch[k]); k++; }
+    if (!i && t.socStart != null && lastPrice != null) layers = [{ ude: false, kwh: kwhOf(t.socStart), price: lastPrice }];
     if (extra[i] && t.kwh != null) {
       t.kwh = Math.round((t.kwh + extra[i]) * 10) / 10;
-      t.udeKwh = Math.round(extra[i] * 10) / 10;
       t.kwhPer100 = t.km > 1 && t.kwh > 0 ? Math.round((t.kwh / t.km) * 1000) / 10 : null;
     }
-    if (t.kwh != null && avg != null) { t.price = Math.round(avg * 100) / 100; t.cost = Math.round(t.kwh * avg * 100) / 100; }
-    if (t.socEnd != null) level = kwhOf(t.socEnd);
+    const use = { home: 0, ude: 0, cost: 0 }, from = Math.max(t.start, t.end - Math.max(5 * 60e3, (t.km / 45) * 3600e3));
+    let used = 0;
+    while (k < ch.length && ch[k].start < t.end) {
+      const c = ch[k++];
+      if (!i && c.start <= t.start) continue; // er allerede med i batteriet ved første tur
+      if (c.type === "ude" && c.start > from && t.kwh > 0) {
+        // Ladet undervejs: så stor en del af turen var kørt på det tidspunkt (selve ladningen, ca. 0,6 min pr. kWh, er ikke køretid)
+        const share = Math.min(1, (c.start - from) / Math.max(60e3, t.end - from - Math.min(3600e3, c.kwh * 36e3)));
+        const before = Math.min(t.kwh, share * t.kwh, used + total());
+        if (before > used) { take(before - used, use); used = before; }
+      }
+      charge(c);
+    }
+    if (t.kwh != null) take(t.kwh - used, use);
+    if (t.kwh > 0 && lastPrice != null) {
+      t.cost = Math.round(use.cost * 100) / 100;
+      t.price = Math.round((use.cost / t.kwh) * 100) / 100;
+      t.udeKm = Math.round((t.km * use.ude) / t.kwh);
+      t.homeKm = Math.max(0, Math.round(t.km - t.udeKm));
+    }
+    // Hold lagene på linje med bilens egen batteri-% (ikke når den blev målt midt i en ladning)
+    if (t.socEnd != null && !extra[i]) {
+      let diff = kwhOf(t.socEnd) - total();
+      if (diff > 0) { if (layers.length) layers[0].kwh += diff; else if (lastPrice != null) layers = [{ ude: false, kwh: diff, price: lastPrice }]; }
+      else while (diff < -0.001 && layers.length) { const n = Math.min(-diff, layers[0].kwh); layers[0].kwh -= n; diff += n; if (layers[0].kwh < 0.001) layers.shift(); }
+    }
   });
+  while (k < ch.length) charge(ch[k++]);
+  if (fuel) {
+    // Strømmen på bilen lige nu, i den rækkefølge den bliver brugt
+    const ts = trips.filter((t) => t.kwh > 0 && t.km > 5), km = ts.reduce((a, t) => a + t.km, 0), kwh = ts.reduce((a, t) => a + t.kwh, 0);
+    const per = km > 30 ? Math.min(0.35, Math.max(0.13, kwh / km)) : 0.21;
+    fuel.push(...layers.filter((l) => l.kwh > 0.3).reverse().map((l) => ({ ude: l.ude, km: Math.round(l.kwh / per), kwh: Math.round(l.kwh * 10) / 10, price: Math.round(l.price * 100) / 100, krKm: Math.round(l.price * per * 100) / 100 })));
+  }
   return trips.reverse();
 }
 
@@ -1118,7 +1170,7 @@ function liveView(db, plan, settings, live, now) {
   const cap = Number(settings.capKwh) || 74, factor = chargeFactor(db, cap), g = db.lastGood || {}, es = db.easee;
   const r1 = (v, d = 100) => (v == null ? null : Math.round(v * d) / d);
   const car = live?.car && live.car.km === (g.mileageKm ?? null) && live.car.at > socKnownAt(db) ? live.car : null;
-  const m = car ? { soc: car.soc, range: car.rangeKm, at: car.at, est: false } : { soc: g.soc ?? null, range: g.rangeKm, at: socKnownAt(db), est: Boolean(g.socEst) };
+  const m = car ? { soc: car.soc, range: car.rangeKm, at: car.at, est: false } : { soc: g.socBefore ?? g.soc ?? null, range: g.rangeBefore ?? g.rangeKm, at: socKnownAt(db), est: Boolean(g.socEst) };
   const target = g.targetSoc || 100, perPct = m.range && m.soc ? m.range / m.soc : null;
   const km = (pct) => (perPct != null && pct != null ? Math.max(0, Math.round(pct * perPct * 10) / 10) : null);
   if (es?.connected) {
@@ -1383,6 +1435,8 @@ async function tick(env, { manual = false } = {}) {
     if (plan && es.connected && plan.mode === "now" && !plan.done && es.opMode === 4 && nearFull(status, status?.targetSoc)) plan.done = true;
     // Opladning færdig (bilen fuld, eller ingen strøm i lang tid) eller bil koblet fra: gem opladningen
     const unplugged = !es.connected && prev?.connected;
+    // Stikket er taget ud, og MG har ikke meldt et nyt tal: husk det udregnede
+    if (unplugged && status?.socBefore != null) db.socLive = { soc: status.soc, rangeKm: status.rangeKm, km: status.mileageKm, at: now };
     var sessBefore = db.sessions[0]?.start;
     if (db.session) {
       const idle = now - (db.session.last || now);
@@ -1726,7 +1780,9 @@ function authorized(request, url, env) {
 }
 
 function publicData(db, plan, settings, env) {
+  const fuel = [], trips = enrichTrips(db, settings, fuel).slice(0, 30);
   return {
+    fuel,
     features: { storage: Boolean(env.DATA), easee: Boolean(env.EASEE_USER && env.EASEE_PASS), eloverblik: Boolean(env.ELOVERBLIK_TOKEN) },
     settings,
     plan,
@@ -1736,7 +1792,7 @@ function publicData(db, plan, settings, env) {
     sessions: db.sessions.slice(0, 60),
     clog: (db.clog || []).slice(-60),
     months: db.months,
-    trips: enrichTrips(db, settings).slice(0, 30),
+    trips,
     tripOpen: db.trip,
     lastInterior: db.lastInterior || null,
     lastDepart: db.lastDepart || null,
